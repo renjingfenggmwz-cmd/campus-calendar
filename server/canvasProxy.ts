@@ -117,7 +117,7 @@ function json(status: number, body: unknown, headers: HeadersInit): Response {
  * - ALLOWED_ORIGINS：允许跨域调用的网页来源。和转发服务同一域名的网页不需要列出。
  */
 export const PROXY_DEFAULTS = {
-  CANVAS_HOST_ALLOWLIST: 'instructure.com,sufe.edu.cn',
+  CANVAS_HOST_ALLOWLIST: 'instructure.com,shufe.edu.cn,sufe.edu.cn',
   ALLOWED_ORIGINS: 'https://renjingfenggmwz-cmd.github.io',
 };
 
