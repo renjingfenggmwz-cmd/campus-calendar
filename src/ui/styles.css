@@ -58,7 +58,7 @@
 html, body { margin: 0; min-height: 100%; }
 body { overflow-x: hidden; }
 button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
-html { -webkit-text-size-adjust: 100%; overscroll-behavior-y: none; }
+html { -webkit-text-size-adjust: 100%; }
 
 /* ============================================================
  * 背景
@@ -280,6 +280,17 @@ html { -webkit-text-size-adjust: 100%; overscroll-behavior-y: none; }
 }
 :root[data-scheme='dark'] .seg-drop { background: rgba(255, 255, 255, 0.1) !important; }
 .seg-drop.moving { animation: squish 0.42s var(--spring); }
+/* 拖动中：水滴放大浮起，位置直接跟手（不做位移过渡） */
+.seg-draggable { touch-action: none; }
+.seg-drop.lifted {
+  scale: 1.12 1.18;
+  background: rgba(var(--rim), 0.28) !important;
+  box-shadow: 0 10px 28px -6px rgba(0, 0, 0, 0.35), inset 0 0 0 0.5px rgba(var(--rim), 0.7), inset 0 1px 1px rgba(var(--rim), 0.9) !important;
+  transition: scale 0.35s var(--spring-bouncy), box-shadow 0.3s ease, background 0.3s ease !important;
+}
+.seg-drop:not(.lifted) { transition: transform 0.6s var(--spring-bouncy), width 0.5s var(--spring), scale 0.45s var(--spring-bouncy), box-shadow 0.3s ease !important; }
+.seg.is-dragging .seg-btn[aria-selected='true']:not(.near) { color: var(--text-2); }
+.seg.is-dragging .seg-btn.near { color: var(--text); }
 @keyframes squish {
   0% { scale: 1 1; }
   35% { scale: 1.22 0.82; }
@@ -686,8 +697,18 @@ html[data-vt='fade']::view-transition-new(main) { animation-name: vt-fade-in; }
 @keyframes vt-in-right { from { transform: translateX(28%); opacity: 0; } }
 @keyframes vt-out-right { to { transform: translateX(28%); opacity: 0; } }
 @keyframes vt-in-left { from { transform: translateX(-28%); opacity: 0; } }
-@keyframes vt-fade-out { to { opacity: 0; transform: scale(0.98); filter: blur(6px); } }
-@keyframes vt-fade-in { from { opacity: 0; transform: scale(1.02); filter: blur(6px); } }
+@keyframes vt-fade-out { to { opacity: 0; transform: scale(0.985); } }
+@keyframes vt-fade-in { from { opacity: 0; transform: scale(1.015); } }
+
+/* ============================================================
+ * 手机：三个页面常驻，切换时只换可见性（不重新渲染、不截图）
+ * 不用 display:none：那样每次切回来，里面的入场动画都会重播一遍
+ * 入场只用位移，不用透明度：透明度会让里面的毛玻璃暂时失效、闪一下
+ * ============================================================ */
+.panes { position: relative; }
+.pane.off { position: absolute; top: 0; left: 0; right: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+.pane.on.entering { animation: pane-in 0.42s var(--spring) both; }
+@keyframes pane-in { from { transform: translateY(14px) scale(0.99); } }
 
 /* ============================================================
  * 手机
@@ -739,7 +760,8 @@ html[data-vt='fade']::view-transition-new(main) { animation-name: vt-fade-in; }
     font-weight: 600;
     padding: 0;
   }
-  .tabs .seg-btn[aria-selected='true'] { color: var(--accent); }
+  .tabs .seg-btn[aria-selected='true'], .tabs.is-dragging .seg-btn.near { color: var(--accent); }
+  .tabs.is-dragging .seg-btn[aria-selected='true']:not(.near) { color: var(--text-2); }
   .tabs .seg-drop { top: 5px; bottom: 5px; }
   .ai-fab {
     width: 64px;

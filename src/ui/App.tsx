@@ -5,7 +5,7 @@
  * 桌面：标题 + 右上角悬浮工具栏；日视图左圆环右列表。
  * 切换日期：先把新数据读好，再用视图过渡一次性换上（不会先空后满）；手机上可左右轻扫。
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppearanceSettings, DayAgenda, Draft, Id, LocalDate, MonthMatrix, Settings, Tag, Task, TeachingWeekPosition } from '../core/model/types';
 import { addDays, dateOf, instantToLocal, localToMinutes, mondayOf } from '../core/time/tz';
 import { deliverFile } from '../platform/download';
@@ -117,7 +117,18 @@ export function App() {
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
 
-  const switchView = (v: View) => withTransition(() => setView(v), 'fade');
+  // 手机：三个页面常驻，切换只换可见性，并记住各自的滚动位置（和 iOS 一样）
+  const scrollPos = useRef<Partial<Record<View, number>>>({});
+  const [entering, setEntering] = useState<View>();
+  const switchView = (v: View) => {
+    if (!mobile) return withTransition(() => setView(v), 'fade');
+    scrollPos.current[view] = window.scrollY;
+    setEntering(v);
+    setView(v);
+  };
+  useLayoutEffect(() => {
+    if (mobile) window.scrollTo(0, scrollPos.current[view] ?? 0);
+  }, [view, mobile]);
 
   // 打开应用 / 切回前台时：距上次成功同步超过设定间隔，就在后台悄悄同步一次
   const started = !!date;
@@ -242,22 +253,35 @@ export function App() {
     />
   );
 
+  const pane = (v: View, node: ReactNode) => (
+    <section
+      key={v}
+      className={`pane ${view === v ? 'on' : 'off'}${entering === v && view === v ? ' entering' : ''}`}
+      aria-hidden={view !== v}
+      onAnimationEnd={(e) => e.target === e.currentTarget && setEntering(undefined)}
+    >
+      {node}
+    </section>
+  );
+
   let content;
-  if (view === 'tasks') content = <div className="stack">{taskLists}</div>;
-  else if (view === 'month')
-    content = mobile ? (
-      <MonthGrid matrix={matrix} today={today} selected={date} onPick={goTo} onShiftMonth={(dir) => goTo(shiftMonth(date, dir))} />
-    ) : (
-      <MonthTable matrix={matrix} today={today} onPick={(d) => { goTo(d); switchView('day'); }} />
-    );
-  else
-    content = mobile ? (
-      <div className="stack">
-        {weekStrip}
-        {ringCard}
-        <Timeline agenda={agenda} selected={selected} onSelect={setSelected} />
+  if (mobile)
+    content = (
+      <div className="panes">
+        {pane('day', (
+          <div className="stack">
+            {weekStrip}
+            {ringCard}
+            <Timeline agenda={agenda} selected={selected} onSelect={setSelected} />
+          </div>
+        ))}
+        {pane('month', <MonthGrid matrix={matrix} today={today} selected={date} onPick={goTo} onShiftMonth={(dir) => goTo(shiftMonth(date, dir))} />)}
+        {pane('tasks', <div className="stack">{taskLists}</div>)}
       </div>
-    ) : (
+    );
+  else if (view === 'month') content = <MonthTable matrix={matrix} today={today} onPick={(d) => { goTo(d); switchView('day'); }} />;
+  else
+    content = (
       <div className="stack">
         {weekStrip}
         <div className="day-grid">
@@ -312,7 +336,7 @@ export function App() {
 
       {mobile && (
         <div className="tabbar">
-          <Segmented<View> className="tabs" ariaLabel="页面" value={view} onChange={switchView} options={MOBILE_TABS} />
+          <Segmented<View> className="tabs" ariaLabel="页面" value={view} onChange={switchView} options={MOBILE_TABS} draggable />
           <Glass as="button" className="ai-fab" radius="pill" variant="clear" interactive onClick={() => setSheet('ai')} aria-label="AI 秘书">
             <Sparkles />
             {pendingCount > 0 && <span className="badge">{pendingCount}</span>}
