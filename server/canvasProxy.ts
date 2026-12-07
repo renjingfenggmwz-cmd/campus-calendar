@@ -110,6 +110,23 @@ function json(status: number, body: unknown, headers: HeadersInit): Response {
   return new Response(JSON.stringify(body), { status, headers: h });
 }
 
+/**
+ * 线上默认配置（环境变量可覆盖，空值不覆盖）：
+ * - CANVAS_HOST_ALLOWLIST：允许转发的 Canvas 域名，逗号分隔，子域名自动包含。
+ *   instructure.com 是 Canvas 官方托管的学校；自建 Canvas 的学校把自己的域名加进来。
+ * - ALLOWED_ORIGINS：允许跨域调用的网页来源。和转发服务同一域名的网页不需要列出。
+ */
+export const PROXY_DEFAULTS = {
+  CANVAS_HOST_ALLOWLIST: 'instructure.com',
+  ALLOWED_ORIGINS: 'https://renjingfenggmwz-cmd.github.io',
+};
+
+/** 默认配置 + 环境变量（只取有值的） */
+export function configWithDefaults(env: Record<string, string | undefined>): ProxyConfig {
+  const set = Object.fromEntries(Object.entries(env).filter(([, v]) => v));
+  return configFromEnv({ ...PROXY_DEFAULTS, ...set });
+}
+
 export function configFromEnv(env: Record<string, string | undefined>): ProxyConfig {
   const list = (v?: string) => (v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   return {
