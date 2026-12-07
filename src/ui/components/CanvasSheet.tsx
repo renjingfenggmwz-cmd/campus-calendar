@@ -91,7 +91,7 @@ export function CanvasSheet({ app, settings, onSettings, onSynced, onClose }: Pr
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          placeholder="例如 oc.sjtu.edu.cn"
+          placeholder="例如 canvas.sufe.edu.cn"
           value={host}
           onChange={(e) => setHost(e.target.value)}
         />

@@ -82,7 +82,7 @@ function json(status, body, headers) {
   return new Response(JSON.stringify(body), { status, headers: h });
 }
 var PROXY_DEFAULTS = {
-  CANVAS_HOST_ALLOWLIST: "instructure.com",
+  CANVAS_HOST_ALLOWLIST: "instructure.com,sufe.edu.cn",
   ALLOWED_ORIGINS: "https://renjingfenggmwz-cmd.github.io"
 };
 function configWithDefaults(env) {
