@@ -28,6 +28,8 @@ jobs:
       - run: npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
+          # Canvas 转发服务地址（仓库 Settings → Variables 里的 CANVAS_PROXY_URL）；未设置时在线版不能同步 Canvas
+          VITE_CANVAS_PROXY: ${{ vars.CANVAS_PROXY_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
