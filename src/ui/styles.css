@@ -557,6 +557,18 @@ input[type='color'] { width: 36px; height: 28px; border: 0; background: none; pa
   transition: box-shadow 0.25s;
 }
 .input:focus { box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.35); }
+/* 单行输入：16px 起，避免 iPhone 聚焦时自动放大页面 */
+.input.field { font-size: 16px; height: 46px; resize: none; }
+.sheet .hint { font-size: 12.5px; line-height: 1.55; color: var(--text-2); margin-top: 8px; }
+.sheet .hint.err { color: var(--c-deadline); }
+.sheet details.hint summary { cursor: pointer; color: var(--accent); font-weight: 600; list-style: none; }
+.sheet details.hint summary::-webkit-details-marker { display: none; }
+.sheet details.hint ol { margin: 8px 0 0; padding-left: 18px; }
+.sheet details.hint li { margin: 4px 0; }
+.sheet .status { font-size: 13px; line-height: 1.5; padding: 10px 14px; border-radius: 14px; background: var(--fill); margin-bottom: 4px; }
+.sheet .status.ok { color: var(--c-life); }
+.sheet .status.err { color: var(--c-deadline); }
+.sheet .status.busy { color: var(--text-2); }
 
 .toast {
   position: fixed !important;

@@ -24,7 +24,7 @@
 
 ## 目前的限制
 
-- **Canvas 同步**需要一个转发服务（代码在 `server/canvasProxy.ts` 和 `api/canvas.ts`）。GitHub Pages 只能放静态网页，所以在线版暂时不能同步 Canvas。
+- **Canvas 同步**：右上角的同步按钮里填学校网址和访问令牌即可。同步需要一个转发服务（代码在 `server/canvasProxy.ts` 和 `api/canvas.ts`），本机开发版自带；GitHub Pages 只能放静态网页，所以在线版要等转发服务部署后才能同步。部署后在构建时设置 `VITE_CANVAS_PROXY` 指向它。
 - **AI 秘书**（DeepSeek 解析通知）需要填写自己的 API Key，设置页面还没做。
 - **JSON 备份**的导出/导入逻辑已完成，界面还没做；.ics 导出可以用右上角的分享按钮。
 

@@ -249,7 +249,18 @@ describe('Canvas 同步编排', () => {
     const { app } = setup({ route: canvasRoute });
     expect(await app.canvas.testConnection('canvas.test.edu', 'tok')).toEqual({ ok: true });
     const bad = setup({ route: () => new Response('{"error":"x"}', { status: 401 }) });
-    expect(await bad.app.canvas.testConnection('canvas.test.edu', 'tok')).toEqual({ ok: false, reason: 'Token 无效或已过期' });
+    expect(await bad.app.canvas.testConnection('canvas.test.edu', 'tok')).toEqual({ ok: false, reason: '令牌无效、已过期或已被删除，请重新生成一个' });
+  });
+
+  it('没有转发服务（静态托管返回 404 网页）时，说清楚原因', async () => {
+    const { app } = setup({ route: () => new Response('<html>404</html>', { status: 404 }) });
+    const r = await app.canvas.testConnection('canvas.test.edu', 'tok');
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.reason).toMatch(/转发服务不可用/);
+
+    await app.settings.update({ canvas: { enabled: true, host: 'canvas.test.edu' } });
+    await app.deps.secrets.set('canvasToken', 'tok');
+    await expect(app.canvas.sync()).rejects.toThrow(/转发服务不可用/);
   });
 });
 

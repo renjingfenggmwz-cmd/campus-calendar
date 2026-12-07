@@ -5,12 +5,13 @@
  * 桌面：标题 + 右上角悬浮工具栏；日视图左圆环右列表。
  * 切换日期：先把新数据读好，再用视图过渡一次性换上（不会先空后满）；手机上可左右轻扫。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppearanceSettings, DayAgenda, Draft, Id, LocalDate, MonthMatrix, Settings, Tag, Task, TeachingWeekPosition } from '../core/model/types';
 import { addDays, dateOf, instantToLocal, localToMinutes, mondayOf } from '../core/time/tz';
 import { deliverFile } from '../platform/download';
 import { createServices, type Services } from '../services';
 import { AppearanceSheet, DEFAULT_TAG_COLORS } from './components/AppearanceSheet';
+import { CanvasSheet, syncSummary } from './components/CanvasSheet';
 import { Backdrop } from './components/Backdrop';
 import { TaskList, Timeline } from './components/DayPanel';
 import { DayRing } from './components/DayRing';
@@ -23,9 +24,9 @@ import { BG_PRESETS, dateTitle, isDarkBg, TAG_LABEL, tagColor } from './format';
 import { Glass, GlassProvider } from './glass/Glass';
 import { Segmented } from './glass/Segmented';
 import { useIsMobile, useSwipe, withTransition } from './hooks';
-import { CalendarIcon, ChecklistIcon, ChevronLeft, ChevronRight, PaletteIcon, RingIcon, ShareIcon, Sparkles } from './icons';
+import { CalendarIcon, ChecklistIcon, ChevronLeft, ChevronRight, PaletteIcon, RingIcon, ShareIcon, Sparkles, SyncIcon } from './icons';
 
-const app: Services = createServices();
+const app: Services = createServices({ canvasProxyBase: import.meta.env.VITE_CANVAS_PROXY || undefined });
 const ready = seedDemo(app);
 
 type View = 'day' | 'month' | 'tasks';
@@ -73,7 +74,7 @@ export function App() {
   const [date, setDate] = useState<LocalDate>();
   const [data, setData] = useState<Data>();
   const [selected, setSelected] = useState<string>();
-  const [sheet, setSheet] = useState<'appearance' | 'ai'>();
+  const [sheet, setSheet] = useState<'appearance' | 'ai' | 'canvas'>();
   const [toast, setToast] = useState<string>();
 
   const say = useCallback((msg: string) => {
@@ -113,8 +114,40 @@ export function App() {
   const refresh = useCallback(async () => {
     if (date) setData(await loadAll(date));
   }, [date]);
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
 
   const switchView = (v: View) => withTransition(() => setView(v), 'fade');
+
+  // 打开应用 / 切回前台时：距上次成功同步超过设定间隔，就在后台悄悄同步一次
+  const started = !!date;
+  useEffect(() => {
+    if (!started) return;
+    let running = false;
+    const tick = async () => {
+      if (running || document.visibilityState !== 'visible') return;
+      const s = await app.settings.get();
+      if (!s.canvas.enabled || !s.canvas.host || !s.canvas.autoSyncMinutes) return;
+      if (!(await app.deps.secrets.get('canvasToken'))) return;
+      const last = (await app.canvas.status())?.lastSuccessAt;
+      if (last && Date.now() - Date.parse(last) < s.canvas.autoSyncMinutes * 60_000) return;
+      running = true;
+      try {
+        const r = await app.canvas.sync();
+        if (r.created || r.updated || r.newAnnouncements.length) {
+          say(syncSummary(r));
+          refreshRef.current();
+        }
+      } catch (e) {
+        say(`Canvas 自动同步失败：${e instanceof Error ? e.message : String(e)}`);
+      } finally {
+        running = false;
+      }
+    };
+    tick();
+    document.addEventListener('visibilitychange', tick);
+    return () => document.removeEventListener('visibilitychange', tick);
+  }, [started, say]);
 
   // 外观 → CSS 变量
   const appearance = settings?.appearance;
@@ -254,6 +287,7 @@ export function App() {
         {mobile ? (
           <div className="m-actions">
             <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={exportIcs} aria-label="导出到手机日历"><ShareIcon /></Glass>
+            <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={() => setSheet('canvas')} aria-label="Canvas 同步"><SyncIcon /></Glass>
             <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={() => setSheet('appearance')} aria-label="外观"><PaletteIcon /></Glass>
           </div>
         ) : (
@@ -268,6 +302,7 @@ export function App() {
               <Sparkles /> AI 秘书 {pendingCount > 0 && <span className="badge">{pendingCount}</span>}
             </Glass>
             <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={exportIcs} title="导出 .ics 到手机日历" aria-label="导出 .ics 到手机日历"><ShareIcon /></Glass>
+            <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={() => setSheet('canvas')} title="Canvas 同步" aria-label="Canvas 同步"><SyncIcon /></Glass>
             <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={() => setSheet('appearance')} title="外观" aria-label="外观"><PaletteIcon /></Glass>
           </nav>
         )}
@@ -287,6 +322,15 @@ export function App() {
 
       {sheet === 'appearance' && (
         <AppearanceSheet value={appearance} onChange={updateAppearance} onClose={() => setSheet(undefined)} onReset={async () => { await app.deps.db.delete(); location.reload(); }} />
+      )}
+      {sheet === 'canvas' && settings && (
+        <CanvasSheet
+          app={app}
+          settings={settings}
+          onSettings={setSettings}
+          onSynced={() => refresh()}
+          onClose={() => setSheet(undefined)}
+        />
       )}
       {sheet === 'ai' && (
         <DraftSheet

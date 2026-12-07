@@ -89,3 +89,13 @@ export const ChecklistIcon = () => (
     <path d="M11.5 7h8.5M11.5 13h8.5M11.5 18.5h8.5" />
   </svg>
 );
+
+/** Canvas 同步：首尾相接的两段弧线箭头 */
+export const SyncIcon = () => (
+  <svg {...base}>
+    <path d="M19.5 10.5A7.5 7.5 0 0 0 6.2 7.2L4.5 9" />
+    <path d="M4.5 4.8V9h4.2" />
+    <path d="M4.5 13.5a7.5 7.5 0 0 0 13.3 3.3l1.7-1.8" />
+    <path d="M19.5 19.2V15h-4.2" />
+  </svg>
+);
