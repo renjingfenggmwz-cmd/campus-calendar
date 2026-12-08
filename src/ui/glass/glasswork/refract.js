@@ -123,7 +123,8 @@ void main() {
 // How long a wake keeps drawing every display frame (a glide, a drag).
 const AWAKE_MS = 800;
 
-export function createRefraction(canvas, { source, surfaces }) {
+// 本地改动（校园日历）：maxScale 限制画布分辨率，背景本身很柔和，手机上用 1 倍就够，像素少到 1/4。
+export function createRefraction(canvas, { source, surfaces, maxScale = 2 }) {
   const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
   if (!gl) return null;
 
@@ -198,7 +199,7 @@ export function createRefraction(canvas, { source, surfaces }) {
       canvas.dispatchEvent(new Event('refractionfailed'));
       return;
     }
-    const scale = Math.min(devicePixelRatio || 1, 2);
+    const scale = Math.min(devicePixelRatio || 1, maxScale);
     const cssWidth = canvas.clientWidth;
     const cssHeight = canvas.clientHeight;
     const w = Math.max(1, Math.round(cssWidth * scale));

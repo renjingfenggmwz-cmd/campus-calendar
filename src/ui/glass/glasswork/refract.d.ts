@@ -18,5 +18,5 @@ export interface Refraction {
 }
 export function createRefraction(
   canvas: HTMLCanvasElement,
-  opts: { source: () => RefractSource | null | undefined; surfaces: () => RefractSurface[] },
+  opts: { source: () => RefractSource | null | undefined; surfaces: () => RefractSurface[]; maxScale?: number },
 ): Refraction | null;

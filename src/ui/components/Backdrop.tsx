@@ -126,7 +126,7 @@ function useWebglRefraction(img: RefObject<HTMLImageElement | null>, canvas: Ref
 
     let r: ReturnType<typeof createRefraction> = null;
     try {
-      r = createRefraction(cv, { source: () => (img.current?.complete ? { el: img.current } : null), surfaces });
+      r = createRefraction(cv, { source: () => (img.current?.complete ? { el: img.current } : null), surfaces, maxScale: 1 });
     } catch {
       r = null;
     }
@@ -140,13 +140,14 @@ function useWebglRefraction(img: RefObject<HTMLImageElement | null>, canvas: Ref
     };
     cv.addEventListener('refractionfailed', failed);
 
-    // 页面上有东西在动（滚动、拖动、切页、弹层、过渡）时，连续画一小会儿
+    // 只在卡片可能移动时重画：滚动、切页 / 换天（节点增删）、过渡开始、窗口变化。
+    // 不再监听指针移动和每一次 class / style 变化：那些不改变卡片位置，却会让 GPU 连续工作。
     const wake = () => r?.wake();
     const opts = { capture: true, passive: true } as const;
-    const events = ['scroll', 'pointerdown', 'pointermove', 'pointerup', 'transitionrun', 'animationstart', 'resize'];
+    const events = ['scroll', 'transitionrun', 'animationstart', 'resize'];
     events.forEach((e) => (e === 'resize' ? window : document).addEventListener(e, wake, opts));
     const mo = new MutationObserver(wake);
-    mo.observe(document.getElementById('root') ?? document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+    mo.observe(document.getElementById('root') ?? document.body, { childList: true, subtree: true });
 
     return () => {
       events.forEach((e) => (e === 'resize' ? window : document).removeEventListener(e, wake, opts));

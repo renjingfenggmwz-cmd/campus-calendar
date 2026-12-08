@@ -107,13 +107,21 @@ export function App() {
     async (d: LocalDate) => {
       if (!date || d === date) return;
       const next = await loadAll(d);
-      withTransition(() => {
+      const apply = () => {
         setDate(d);
         setData(next);
         setSelected(undefined);
-      }, d > date ? 'left' : 'right');
+      };
+      if (mobile) {
+        // 手机：直接换数据，当前页做一个轻平移（View Transition 要给整页截图，iPhone 上会掉帧）
+        apply();
+        // 先清掉再加上，连续快速换天时动画也能重新开始
+        setSlide(undefined);
+        const dir = d > date ? 'left' : 'right';
+        requestAnimationFrame(() => setSlide(dir));
+      } else withTransition(apply, d > date ? 'left' : 'right');
     },
-    [date],
+    [date, mobile],
   );
 
   /** 数据变了（勾选、写入草稿）：原地刷新，不做过渡 */
@@ -126,6 +134,7 @@ export function App() {
   // 手机：三个页面常驻，切换只换可见性，并记住各自的滚动位置（和 iOS 一样）
   const scrollPos = useRef<Partial<Record<View, number>>>({});
   const [entering, setEntering] = useState<View>();
+  const [slide, setSlide] = useState<'left' | 'right'>();
   const switchView = (v: View) => {
     if (!mobile) return withTransition(() => setView(v), 'fade');
     scrollPos.current[view] = window.scrollY;
@@ -267,9 +276,13 @@ export function App() {
   const pane = (v: View, node: ReactNode) => (
     <section
       key={v}
-      className={`pane ${view === v ? 'on' : 'off'}${entering === v && view === v ? ' entering' : ''}`}
+      className={`pane ${view === v ? 'on' : 'off'}${entering === v && view === v ? ' entering' : ''}${view === v && slide && !entering ? ` slide-${slide}` : ''}`}
       aria-hidden={view !== v}
-      onAnimationEnd={(e) => e.target === e.currentTarget && setEntering(undefined)}
+      onAnimationEnd={(e) => {
+        if (e.target !== e.currentTarget) return;
+        setEntering(undefined);
+        setSlide(undefined);
+      }}
     >
       {node}
     </section>

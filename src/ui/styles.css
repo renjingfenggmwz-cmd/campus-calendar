@@ -134,9 +134,8 @@ html { -webkit-text-size-adjust: 100%; }
   --filter:
     blur(calc(var(--m-blur) * var(--u, 1px)))
     saturate(var(--m-sat))
-    contrast(calc(1 + (var(--m-con) - 1) * var(--veil-k)))
-    brightness(calc(1 + (var(--m-bri) - 1) * var(--veil-k)))
-    saturate(var(--keep));
+    brightness(calc(1 + (var(--m-bri) - 1) * var(--veil-k)));
+  /* 原配方里的 contrast(1) 和 saturate(--keep=1) 不改变画面，却各多一道渲染，去掉 */
 
   position: relative;
   isolation: isolate;
@@ -382,7 +381,7 @@ html[data-refract='webgl'] .lg[data-gl] {
 .rise:nth-child(3) { animation-delay: 0.1s; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(0.985); } }
 .swap { animation: swap 0.5s var(--spring) both; }
-@keyframes swap { from { opacity: 0; transform: translateY(8px) scale(0.99); filter: blur(4px); } }
+@keyframes swap { from { opacity: 0; transform: translateY(8px) scale(0.99); } }
 
 /* ============================================================
  * 24h 圆环
@@ -400,8 +399,8 @@ html[data-refract='webgl'] .lg[data-gl] {
 .ring-svg .arc.past { opacity: 0.5; }
 .ring-svg .arc.past.dim { opacity: 0.18; }
 @keyframes draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
-.ring-svg .bead-halo { transform-box: fill-box; transform-origin: center; animation: halo 2.6s ease-in-out infinite; }
-@keyframes halo { 0%, 100% { opacity: 0.55; transform: scale(1); } 50% { opacity: 0.15; transform: scale(1.7); } }
+/* “现在”珠子的光晕保持静止：一直呼吸的动画会让整张玻璃卡片每帧重绘，手机上很耗帧率 */
+.ring-svg .bead-halo { opacity: 0.35; }
 .ring-svg .center-text { animation: swap 0.4s var(--spring) both; }
 .legend {
   display: flex;
@@ -762,6 +761,11 @@ html[data-vt='fade']::view-transition-new(main) { animation-name: vt-fade-in; }
 .panes { position: relative; }
 .pane.off { position: absolute; top: 0; left: 0; right: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
 .pane.on.entering { animation: pane-in 0.42s var(--spring) both; }
+/* 手机上换一天：只平移当前页（合成器就能完成），不再整页截图做过渡 */
+.pane.on.slide-left { animation: slide-from-right 0.42s var(--spring) both; }
+.pane.on.slide-right { animation: slide-from-left 0.42s var(--spring) both; }
+@keyframes slide-from-right { from { transform: translateX(28px); } }
+@keyframes slide-from-left { from { transform: translateX(-28px); } }
 @keyframes pane-in { from { transform: translateY(14px) scale(0.99); } }
 
 /* ============================================================
