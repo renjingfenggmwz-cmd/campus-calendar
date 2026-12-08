@@ -2,7 +2,7 @@
  * 离线缓存：网络优先，失败时用上次缓存的版本。
  * 这样一有网就总是最新版，没网时也能打开（数据本来就存在本机）。
  */
-const CACHE = 'campus-planner-v1';
+const CACHE = 'campus-planner-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {

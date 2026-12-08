@@ -43,7 +43,7 @@ export function BackupSheet({ app, today, onImported, onClose }: Props) {
     setReport(undefined);
     try {
       const file = await app.backup.exportBackup({ includeDrafts });
-      const filename = `校园日历_备份_${today.replaceAll('-', '')}.json`;
+      const filename = `你财课程表_备份_${today.replaceAll('-', '')}.json`;
       const content = JSON.stringify(file, null, 2);
       const how = await deliverFile(filename, content, 'application/json;charset=utf-8');
       if (how === 'cancelled') {
