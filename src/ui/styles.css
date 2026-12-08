@@ -314,92 +314,32 @@ html[data-refract='webgl'] .lg[data-gl] {
   transition: color 0.3s;
 }
 .seg-btn[aria-selected='true'] { color: var(--text); }
+/*
+ * 选中指示器（水滴）：一块和其他表面同材质的玻璃，垫在图标和文字下面。
+ * 按下时变大一圈、变得更清透（只剩边缘折射和边缘光），水滴下的那一项放大；松手缩回。
+ */
 .seg-drop {
   position: absolute !important;
   top: 4px;
   bottom: 4px;
   left: 0;
-  z-index: 3;
+  z-index: 0;
   pointer-events: none;
-  background: rgba(var(--rim), 0.2) !important;
-  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.25), inset 0 0 0 0.5px rgba(var(--rim), 0.6), inset 0 1px 1px rgba(var(--rim), 0.8) !important;
-  transition: translate 0.6s var(--spring-bouncy), width 0.5s var(--spring) !important;
+  --density: 0.55;
+  transition: translate 0.6s var(--spring-bouncy), width 0.5s var(--spring), scale 0.45s var(--spring-bouncy), --density 0.3s ease, box-shadow 0.3s ease !important;
 }
-:root[data-scheme='dark'] .seg-drop { background: rgba(255, 255, 255, 0.1) !important; }
 .seg-drop.moving { animation: squish 0.42s var(--spring); }
-/* 拖动中：水滴放大浮起，位置直接跟手（不做位移过渡） */
 .seg-draggable { touch-action: none; }
-.seg-drop.lifted {
-  scale: 1.12 1.18;
-  background: rgba(var(--rim), 0.28) !important;
-  box-shadow: 0 10px 28px -6px rgba(0, 0, 0, 0.35), inset 0 0 0 0.5px rgba(var(--rim), 0.7), inset 0 1px 1px rgba(var(--rim), 0.9) !important;
-  transition: scale 0.35s var(--spring-bouncy), box-shadow 0.3s ease, background 0.3s ease !important;
+.seg-draggable .seg-drop.lifted {
+  scale: 1.3;
+  --density: 0.12;
+  /* 浮起时位置直接跟手：去掉位移过渡 */
+  transition: scale 0.35s var(--spring-bouncy), --density 0.3s ease, box-shadow 0.3s ease !important;
 }
-.seg-drop:not(.lifted) { transition: translate 0.6s var(--spring-bouncy), width 0.5s var(--spring), scale 0.45s var(--spring-bouncy), box-shadow 0.3s ease !important; }
+.seg-draggable .seg-btn { transition: color 0.3s, scale 0.4s var(--spring-bouncy); }
+.seg-draggable.is-pressing .seg-btn.near { scale: 1.16; }
 .seg.is-dragging .seg-btn[aria-selected='true']:not(.near) { color: var(--text-2); }
 .seg.is-dragging .seg-btn.near { color: var(--text); }
-
-/*
- * 底栏水滴 = 一块透镜（参照 iOS / Telegram）：
- * - 按下就变大一圈，浮在底栏上；松手缩回
- * - 中间：底下的图标和文字被清晰地放大（放大倍数不随水滴变大而变化）
- * - 边缘一圈：放大得更厉害，红 / 青两份错开 → 拉伸感和彩虹色散
- * - 水滴本身更白、更通透，并把底下原来的标签糊掉，不出现重影
- */
-.seg-draggable .seg-drop { --zoom: 1.04; --lift: 1; overflow: hidden; }
-/* 静止时几乎不放大（字不会被边缘切到）；按住时才变成放大镜 */
-.seg-draggable .seg-drop.lifted { --lift: 1.3; --zoom: 1.28; }
-.seg-draggable .seg-drop.lifted {
-  scale: var(--lift);
-  background: rgba(255, 255, 255, 0.16) !important;
-  box-shadow:
-    0 12px 30px -8px rgba(0, 0, 0, 0.35),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.6),
-    inset 0 1px 1px rgba(255, 255, 255, 0.9),
-    inset 0 -6px 12px -6px rgba(0, 0, 0, 0.18) !important;
-}
-.seg-lens {
-  position: absolute;
-  left: 0;
-  pointer-events: none;
-  transform: translateX(var(--lx, 0px));
-  transform-origin: var(--lo, 50%) 50%;
-  transition: transform 0.6s var(--spring-bouncy), transform-origin 0.6s var(--spring-bouncy), scale 0.45s var(--spring-bouncy);
-}
-.seg-lens.main { scale: calc(var(--zoom) / var(--lift)); }
-.seg.is-dragging .seg-lens { transition: scale 0.45s var(--spring-bouncy); }
-.seg-lens .lens-item {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--accent);
-}
-.seg-ring {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 7px;
-  pointer-events: none;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  filter: blur(0.4px);
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-.seg-drop.lifted .seg-ring { opacity: 1; }
-.seg-lens.edge-r { scale: calc(var(--zoom) * 1.22 / var(--lift)); opacity: 0.75; }
-.seg-lens.edge-r .lens-item { color: #ff4f7b; }
-.seg-lens.edge-b { scale: calc(var(--zoom) * 1.34 / var(--lift)); opacity: 0.7; }
-.seg-lens.edge-b .lens-item { color: #2fd4ff; }
-/* 水滴把底下原来的标签糊掉、提亮：只看得到放大的那份 */
-.tabs .seg-drop { background: rgba(255, 255, 255, 0.12) !important; }
-.tabs .seg-drop { -webkit-backdrop-filter: blur(16px) saturate(200%) brightness(1.12); backdrop-filter: blur(16px) saturate(200%) brightness(1.12) var(--glass-lens,); }
 @keyframes squish {
   0% { scale: 1 1; }
   35% { scale: 1.22 0.82; }

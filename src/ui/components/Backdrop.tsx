@@ -68,7 +68,7 @@ function useBlobUrl(svg: string) {
 
 /* ---------- iPhone / Safari：WebGL 折射 ---------- */
 
-/** 一次最多画 8 块玻璃（refract.js 的上限）：底栏、顶部按钮这些常驻的优先，其余按面积 */
+/** 一次最多画 8 块玻璃（refract.js 的上限）：底栏水滴最先，其次底栏、顶部按钮这些常驻的，其余按面积 */
 const MAX_SURFACES = 8;
 
 function useWebglRefraction(img: RefObject<HTMLImageElement | null>, canvas: RefObject<HTMLCanvasElement | null>) {
@@ -87,14 +87,16 @@ function useWebglRefraction(img: RefObject<HTMLImageElement | null>, canvas: Ref
       const blurN = Number.parseFloat(getComputedStyle(root).getPropertyValue('--glass-blur-n')) || 24;
       const found: { el: HTMLElement; r: DOMRect; pinned: boolean; area: number }[] = [];
       document.querySelectorAll<HTMLElement>('.lg').forEach((el) => {
-        if (el.classList.contains('seg-drop') || el.closest('.pane.off')) return;
+        if (el.closest('.pane.off')) return;
         const r = el.getBoundingClientRect();
         if (r.width < 8 || r.height < 8 || r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) return;
         const pinned = !!el.closest('.tabbar, .m-actions, .toolbar, .toast, .sheet');
         const area = (Math.min(r.bottom, vh) - Math.max(r.top, 0)) * (Math.min(r.right, vw) - Math.max(r.left, 0));
         found.push({ el, r, pinned, area });
       });
-      found.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.area - a.area);
+      // 水滴压在底栏上面：放在最前，重叠的地方画水滴自己的折射
+      const rank = (x: (typeof found)[number]) => (x.el.classList.contains('seg-drop') ? 2 : x.pinned ? 1 : 0);
+      found.sort((a, b) => rank(b) - rank(a) || b.area - a.area);
       const chosen = found.slice(0, MAX_SURFACES);
 
       // 被 WebGL 画了背景的表面只留一层轻模糊（见 styles.css），其余照常用 CSS 玻璃

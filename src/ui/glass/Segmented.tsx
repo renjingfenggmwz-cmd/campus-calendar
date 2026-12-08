@@ -2,13 +2,14 @@
  * 液态分段控件：选中指示器是一颗玻璃“水滴”，压在文字上方折射它；
  * 切换时带弹簧滑动，移动过程中横向拉长、纵向压扁，落位后回弹。
  *
- * draggable：按住水滴（或任意一项）左右拖，水滴放大浮起、跟着手指走，
- * 松手吸附到最近的一项（和 iOS 底栏一样）。
+ * draggable：按下就变大一圈浮起（水滴下的那一项也跟着放大），左右拖时跟着手指走，
+ * 松手吸附到最近的一项（和 iOS 底栏一样）。水滴是一块真正的玻璃（Glasswork 材质 + 边缘折射），
+ * 垫在图标和文字下面，不复制任何内容，所以不会有重影。
  *
  * 为了跟手：水滴先动（本地状态），下一帧再通知外部切换页面，
  * 页面渲染不会拖慢水滴的动画。
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { Glass } from './Glass';
 
 interface Option<T extends string> {
@@ -31,8 +32,6 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
   const drop = useRef<HTMLElement | null>(null);
   const [active, setActive] = useState(value);
   const [pos, setPos] = useState<{ x: number; w: number }>();
-  // 透镜层：水滴里放一份放大的标签副本，和底下的标签对齐（真实的“放大镜”折射）
-    const [lay, setLay] = useState<{ items: { l: number; t: number; w: number; h: number }[]; W: number; H: number; top: number }>();
   const [moving, setMoving] = useState(false);
   const first = useRef(true);
   const drag = useRef<{ x0: number; left: number; moved: boolean; near: number } | null>(null);
@@ -45,21 +44,7 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
     const i = options.findIndex((o) => o.value === active);
     const el = refs.current[i];
     if (el) setPos((p) => (p && p.x === el.offsetLeft && p.w === el.offsetWidth ? p : { x: el.offsetLeft, w: el.offsetWidth }));
-    const box = root.current;
-    if (draggable && box) {
-      const items = refs.current.map((b) => ({ l: b?.offsetLeft ?? 0, t: b?.offsetTop ?? 0, w: b?.offsetWidth ?? 0, h: b?.offsetHeight ?? 0 }));
-      const next = { items, W: box.clientWidth, H: box.clientHeight, top: drop.current?.offsetTop ?? 5 };
-      setLay((p) => (p && JSON.stringify(p) === JSON.stringify(next) ? p : next));
-    }
-  }, [options, active, draggable]);
-
-  /** 透镜里的放大副本要反向平移，才能和底下的标签对齐：只改水滴上的两个 CSS 变量 */
-  const placeLens = (x: number, w: number) => {
-    const d = drop.current;
-    if (!d) return;
-    d.style.setProperty('--lx', `${-x}px`);
-    d.style.setProperty('--lo', `${w / 2}px`);
-  };
+  }, [options, active]);
 
   useLayoutEffect(() => {
     const el = root.current;
@@ -109,9 +94,11 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
     suppressClick.current = false;
     if (!draggable || (e.pointerType === 'mouse' && e.button !== 0) || !root.current) return;
     drag.current = { x0: e.clientX, left: root.current.getBoundingClientRect().left, moved: false, near: -1 };
-    // 按下就变大一圈（和 iOS / Telegram 一样），不用等到开始拖
+    // 按下就变大一圈（和 iOS / Telegram 一样），水滴下的那一项也跟着放大
     drop.current?.classList.remove('moving');
     drop.current?.classList.add('lifted');
+    root.current.classList.add('is-pressing');
+    markNear(options.findIndex((o) => o.value === active));
   };
 
   const onPointerMove = (e: PointerEvent<HTMLElement>) => {
@@ -138,7 +125,6 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
     if (x < min) x = min - Math.sqrt(min - x) * 2.2;
     if (x > max) x = max + Math.sqrt(x - max) * 2.2;
     el.style.translate = `${x}px 0`;
-    placeLens(x, w);
     const near = nearestIndex(x + w / 2);
     if (near !== d.near) {
       d.near = near;
@@ -151,9 +137,11 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
     const d = drag.current;
     drag.current = null;
     if (!d) return;
+    root.current?.classList.remove('is-pressing');
     if (!d.moved) {
       // 只是点了一下：松手缩回，点击照常切换
       drop.current?.classList.remove('lifted');
+      markNear(-1);
       return;
     }
     suppressClick.current = true;
@@ -167,7 +155,6 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
       // 直接写到目标位置：即使选中项没变（拖了一圈又回来），也能弹回原位
       el.style.translate = `${target.offsetLeft}px 0`;
       el.style.width = `${target.offsetWidth}px`;
-      placeLens(target.offsetLeft, target.offsetWidth);
     }
     if (commit && options[idx]) select(options[idx].value);
   };
@@ -215,35 +202,10 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
           rim={14}
           aria-hidden
           // 位移用 translate 属性：浮起时的 scale 不会把位移一起放大，水滴始终在手指正下方
-          style={{ width: pos.w, translate: `${pos.x}px 0`, '--lx': `${-pos.x}px`, '--lo': `${pos.w / 2}px` } as CSSProperties}
-        >
-          {draggable && lay && (
-            <>
-              {/* 中间：清晰放大的标签（真实的放大镜） */}
-              <span className="seg-lens main" style={{ width: lay.W, height: lay.H, top: -lay.top }}>
-                {lensItems(options, lay)}
-              </span>
-              {/* 边缘一圈：更强的放大 + 红 / 青两份错开，模拟玻璃边缘的拉伸和彩虹色散 */}
-              <span className="seg-ring" aria-hidden>
-                <span className="seg-lens edge-r" style={{ width: lay.W, height: lay.H, top: -lay.top }}>
-                  {lensItems(options, lay)}
-                </span>
-                <span className="seg-lens edge-b" style={{ width: lay.W, height: lay.H, top: -lay.top }}>
-                  {lensItems(options, lay)}
-                </span>
-              </span>
-            </>
-          )}
-        </Glass>
+          style={{ width: pos.w, translate: `${pos.x}px 0` }}
+        />
       )}
     </Glass>
   );
 }
 
-function lensItems<T extends string>(options: Option<T>[], lay: { items: { l: number; t: number; w: number; h: number }[] }) {
-  return options.map((o, i) => (
-    <span key={o.value} className="lens-item" style={{ left: lay.items[i]?.l, top: lay.items[i]?.t, width: lay.items[i]?.w, height: lay.items[i]?.h }}>
-      {o.label}
-    </span>
-  ));
-}
