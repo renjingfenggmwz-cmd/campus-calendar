@@ -207,7 +207,7 @@ export function ItemEditor({ app, settings, target, today, onDone, onClose }: Pr
       )}
 
       <section>
-        <input className="input field" placeholder={type === 'event' ? '比如：班会、高数课、社团活动' : '比如：交实验报告、收体测表'} value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={!editing} />
+        <input className="input field" placeholder={type === 'event' ? '比如：班会、高数课、社团活动' : '比如：交实验报告、收体测表'} value={title} onChange={(e) => setTitle(e.target.value)} />
         <div className="chips">
           {TAGS.map((t) => (
             <button key={t} className={`chip-btn${tag === t ? ' on' : ''}`} style={{ ['--c' as string]: tagColor(t) }} onClick={() => setTag(t)}>
