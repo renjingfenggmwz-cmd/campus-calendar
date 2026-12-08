@@ -869,7 +869,18 @@ html[data-vt='fade']::view-transition-new(main) { animation-name: vt-fade-in; }
     padding: 10px 18px 24px;
     animation: sheet-up 0.6s var(--spring) both;
     overscroll-behavior: contain;
+    transition: bottom 0.28s ease, top 0.28s ease, max-height 0.28s ease;
   }
+  /* 键盘打开：面板贴着键盘上沿，向上占满剩下的空间，内容在面板里滚动 */
+  .kb-open .lg.sheet {
+    top: calc(var(--vv-top) + env(safe-area-inset-top) + 8px);
+    bottom: calc(var(--kb) + 8px);
+    max-height: none;
+  }
+  /* 键盘打开时，底栏、AI 按钮和右上角按钮让开，不和面板挤在一起 */
+  .tabbar, .m-actions { transition: opacity 0.2s ease, translate 0.3s var(--spring); }
+  .kb-open .tabbar { opacity: 0; translate: 0 24px; pointer-events: none; }
+  .kb-open .m-actions { opacity: 0; pointer-events: none; }
   .sheet-handle { display: flex; }
   .sheet .close { top: 12px; right: 14px; }
   .input { font-size: 16px; } /* 小于 16px 时 iOS 会在聚焦时自动放大页面 */
