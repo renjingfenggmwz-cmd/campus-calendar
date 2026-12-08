@@ -4,7 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Settings } from '../../core/model/types';
 import type { Services } from '../../services';
-import { ChevronRight, PaletteIcon, Sparkles, SyncIcon, TrashIcon } from '../icons';
+import { ChevronRight, PaletteIcon, ShareIcon, Sparkles, SyncIcon, TrashIcon } from '../icons';
 import { Sheet } from './Sheet';
 
 export type SettingsPage = 'appearance' | 'canvas' | 'aiSettings';
@@ -14,10 +14,11 @@ interface Props {
   settings: Settings;
   onOpen(page: SettingsPage): void;
   onCleared(msg: string): void;
+  onExport(): void;
   onClose(): void;
 }
 
-export function SettingsSheet({ app, settings, onOpen, onCleared, onClose }: Props) {
+export function SettingsSheet({ app, settings, onOpen, onCleared, onExport, onClose }: Props) {
   const [hasAiKey, setHasAiKey] = useState(false);
   const [hasCanvas, setHasCanvas] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -51,6 +52,13 @@ export function SettingsSheet({ app, settings, onOpen, onCleared, onClose }: Pro
       <section style={{ marginTop: 24 }}>
         <div className="section-title">数据</div>
         <div className="set-list">
+          <button className="set-row export" onClick={onExport}>
+            <span className="set-ic"><ShareIcon /></span>
+            <span className="set-text">
+              <b>导出到系统日历</b>
+              <small>生成一个 .ics 文件，用 iPhone 自带的「日历」打开并添加后，课程和截止时间会出现在系统日历里，到点由系统提醒（网页本身在后台发不了通知）</small>
+            </span>
+          </button>
           <button className={`set-row danger${confirm ? ' confirm' : ''}`} onClick={clear} onBlur={() => setConfirm(false)}>
             <span className="set-ic"><TrashIcon /></span>
             <span className="set-text">

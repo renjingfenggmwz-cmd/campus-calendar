@@ -899,6 +899,7 @@ html[data-vt='fade']::view-transition-new(main) { animation-name: vt-fade-in; }
 .set-text small.on { color: var(--c-life); }
 .set-go { color: var(--text-2); opacity: 0.6; display: inline-flex; }
 .set-row.danger .set-ic { background: var(--c-deadline); }
+.set-row.export .set-ic { background: #34c759; }
 .set-row.danger b { color: var(--c-deadline); }
 .set-row.danger.confirm { background: color-mix(in srgb, var(--c-deadline) 14%, transparent); }
 .sheet .sheet-sub a { color: var(--accent); font-weight: 600; text-decoration: none; margin-left: 4px; }

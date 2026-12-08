@@ -33,19 +33,30 @@ export function withTransition(update: () => void, dir: 'left' | 'right' | 'fade
  * 横向轻扫：手指拖动时内容跟手（带阻尼），松手超过阈值触发 onSwipe，否则弹回。
  * 只接管横向手势（touch-action: pan-y），竖向滚动仍交给浏览器。
  */
-export function useSwipe<T extends HTMLElement>(onSwipe: (dir: -1 | 1) => void): (el: T | null) => void {
+export function useSwipe<T extends HTMLElement>(
+  onSwipe: (dir: -1 | 1) => unknown,
+  opts: { carry?: boolean } = {},
+): (el: T | null) => void {
   const cb = useRef(onSwipe);
   cb.current = onSwipe;
+  const carry = !!opts.carry;
   const cleanup = useRef<(() => void) | undefined>(undefined);
 
   // 回调 ref：元素出现/消失（比如切换视图）时自动挂载/卸载监听
-  return useCallback((el: T | null) => {
-    cleanup.current?.();
-    cleanup.current = el ? attach(el, (d) => cb.current(d)) : undefined;
-  }, []);
+  return useCallback(
+    (el: T | null) => {
+      cleanup.current?.();
+      cleanup.current = el ? attach(el, (d) => cb.current(d), carry) : undefined;
+    },
+    [carry],
+  );
 }
 
-function attach(el: HTMLElement, onSwipe: (dir: -1 | 1) => void): () => void {
+/**
+ * carry：松手后内容顺着手势方向滑出去，换好新内容后再从另一边滑进来（像翻页），
+ * 中间不回弹、不停顿。新内容一般已经预加载好，所以几乎没有等待。
+ */
+function attach(el: HTMLElement, onSwipe: (dir: -1 | 1) => unknown, carry = false): () => void {
   let x0 = 0;
   let y0 = 0;
   let dx = 0;
@@ -59,8 +70,9 @@ function attach(el: HTMLElement, onSwipe: (dir: -1 | 1) => void): () => void {
     el.style.transform = '';
     el.style.opacity = '';
   };
+  let busy = false; // 正在翻页的动画中：先不接新的手势
   const down = (e: PointerEvent) => {
-    if (e.pointerType === 'mouse') return;
+    if (e.pointerType === 'mouse' || busy) return;
     active = true;
     axis = null;
     x0 = e.clientX;
@@ -80,7 +92,7 @@ function attach(el: HTMLElement, onSwipe: (dir: -1 | 1) => void): () => void {
     dx = ddx;
     // 橡皮筋阻尼：拖得越远越“沉”
     const a = Math.abs(dx);
-    const damped = Math.sign(dx) * (a < 60 ? a : 60 + Math.sqrt(a - 60) * 6);
+    const damped = Math.sign(dx) * (a < 90 ? a : 90 + Math.sqrt(a - 90) * 7);
     el.style.transition = 'none';
     el.style.transform = `translateX(${damped}px)`;
     el.style.opacity = String(1 - Math.min(a / 600, 0.25));
@@ -90,10 +102,34 @@ function attach(el: HTMLElement, onSwipe: (dir: -1 | 1) => void): () => void {
     active = false;
     const fast = Math.abs(dx) / Math.max(1, performance.now() - t0) > 0.5;
     if (axis === 'x' && (Math.abs(dx) > 70 || (fast && Math.abs(dx) > 30))) {
-      el.style.transition = '';
-      el.style.transform = '';
-      el.style.opacity = '';
-      onSwipe(dx < 0 ? 1 : -1);
+      const dir: -1 | 1 = dx < 0 ? 1 : -1;
+      if (!carry) {
+        el.style.transition = '';
+        el.style.transform = '';
+        el.style.opacity = '';
+        onSwipe(dir);
+        return;
+      }
+      // 顺着手势滑出（快速、减速收尾）
+      const out = -dir * el.offsetWidth * 0.5;
+      el.style.transition = 'transform 0.16s cubic-bezier(0.3, 0.6, 0.6, 1), opacity 0.16s ease';
+      el.style.transform = `translateX(${out}px)`;
+      el.style.opacity = '0';
+      busy = true;
+      setTimeout(async () => {
+        await onSwipe(dir);
+        // 等新内容画上去，再从另一边滑进来（弹簧收尾）
+        requestAnimationFrame(() => {
+          el.style.transition = 'none';
+          el.style.transform = `translateX(${-out * 0.7}px)`;
+          el.style.opacity = '0';
+          void el.offsetWidth;
+          el.style.transition = 'transform 0.5s var(--spring), opacity 0.22s ease';
+          el.style.transform = '';
+          el.style.opacity = '';
+          busy = false;
+        });
+      }, 150);
     } else reset();
   };
   el.addEventListener('pointerdown', down);

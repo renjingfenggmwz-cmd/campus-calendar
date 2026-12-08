@@ -27,7 +27,7 @@ import { BG_PRESETS, dateTitle, isDarkBg, TAG_LABEL, tagColor } from './format';
 import { Glass, GlassProvider } from './glass/Glass';
 import { Segmented } from './glass/Segmented';
 import { useIsMobile, useSwipe, withTransition } from './hooks';
-import { CalendarIcon, ChecklistIcon, ChevronLeft, ChevronRight, GearIcon, RingIcon, ShareIcon, Sparkles } from './icons';
+import { CalendarIcon, ChecklistIcon, ChevronLeft, ChevronRight, GearIcon, RingIcon, Sparkles } from './icons';
 
 const app: Services = createServices({ canvasProxyBase: import.meta.env.VITE_CANVAS_PROXY || undefined });
 const ready = prepare(app);
@@ -79,7 +79,8 @@ export function App() {
   const [selected, setSelected] = useState<string>();
   const [sheet, setSheet] = useState<'settings' | 'ai' | SettingsPage>();
   // 子设置页关掉后回到哪里（从设置进来回设置，从 AI 秘书进来回 AI 秘书）
-  const [returnTo, setReturnTo] = useState<'settings' | 'ai'>();
+  // 子设置页关掉后：从 AI 秘书进来的回 AI 秘书，其余直接全部关掉（不再弹回设置首页）
+  const [returnTo, setReturnTo] = useState<'ai'>();
   const closeSub = () => { setSheet(returnTo); setReturnTo(undefined); };
   const [toast, setToast] = useState<string>();
 
@@ -102,11 +103,33 @@ export function App() {
     return () => clearInterval(t);
   }, []);
 
-  /** 切换日期：先读数据，再带方向的过渡 */
+  /**
+   * 预加载：当前这天的前一天、后一天提前读好，换天时直接拿来用，不用等数据库。
+   * 数据有变化（refresh）时整个清掉。
+   */
+  const cache = useRef(new Map<LocalDate, Promise<Data>>());
+  const load = useCallback((d: LocalDate) => {
+    let p = cache.current.get(d);
+    if (!p) {
+      p = loadAll(d);
+      cache.current.set(d, p);
+    }
+    return p;
+  }, []);
+  useEffect(() => {
+    if (!date) return;
+    const keep = new Set([addDays(date, -1), date, addDays(date, 1)]);
+    for (const k of cache.current.keys()) if (!keep.has(k)) cache.current.delete(k);
+    keep.forEach((d) => d !== date && load(d));
+  }, [date, load]);
+
+  /**
+   * 切换日期。from = 'swipe'：在圆环上轻扫，滑出 / 滑入由手势自己做，这里不再加页面平移。
+   */
   const goTo = useCallback(
-    async (d: LocalDate) => {
+    async (d: LocalDate, from?: 'swipe') => {
       if (!date || d === date) return;
-      const next = await loadAll(d);
+      const next = await load(d);
       const apply = () => {
         setDate(d);
         setData(next);
@@ -115,19 +138,21 @@ export function App() {
       if (mobile) {
         // 手机：直接换数据，当前页做一个轻平移（View Transition 要给整页截图，iPhone 上会掉帧）
         apply();
+        if (from === 'swipe') return;
         // 先清掉再加上，连续快速换天时动画也能重新开始
         setSlide(undefined);
         const dir = d > date ? 'left' : 'right';
         requestAnimationFrame(() => setSlide(dir));
       } else withTransition(apply, d > date ? 'left' : 'right');
     },
-    [date, mobile],
+    [date, mobile, load],
   );
 
-  /** 数据变了（勾选、写入草稿）：原地刷新，不做过渡 */
+  /** 数据变了（勾选、写入草稿、同步）：清掉预加载，原地刷新，不做过渡 */
   const refresh = useCallback(async () => {
-    if (date) setData(await loadAll(date));
-  }, [date]);
+    cache.current.clear();
+    if (date) setData(await load(date));
+  }, [date, load]);
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
 
@@ -203,7 +228,7 @@ export function App() {
     return localToMinutes(nowLocal) - localToMinutes(`${today}T00:00` as never);
   }, [nowLocal, date, today]);
 
-  const ringSwipe = useSwipe<HTMLDivElement>((dir) => date && goTo(addDays(date, dir)));
+  const ringSwipe = useSwipe<HTMLDivElement>((dir) => (date ? goTo(addDays(date, dir), 'swipe') : undefined), { carry: true });
 
   if (!data || !date || !nowLocal || !today || !appearance) {
     return <div className="backdrop" style={{ background: 'var(--fill)' }} />;
@@ -334,7 +359,6 @@ export function App() {
 
         {mobile ? (
           <div className="m-actions">
-            <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={exportIcs} aria-label="导出到手机日历"><ShareIcon /></Glass>
             <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={() => setSheet('settings')} aria-label="设置"><GearIcon /></Glass>
           </div>
         ) : (
@@ -348,7 +372,6 @@ export function App() {
             <Glass as="button" className="tbtn" radius="pill" variant="clear" interactive onClick={() => setSheet('ai')}>
               <Sparkles /> AI 秘书 {pendingCount > 0 && <span className="badge">{pendingCount}</span>}
             </Glass>
-            <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={exportIcs} title="导出 .ics 到手机日历" aria-label="导出 .ics 到手机日历"><ShareIcon /></Glass>
             <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={() => setSheet('settings')} title="设置" aria-label="设置"><GearIcon /></Glass>
           </nav>
         )}
@@ -373,7 +396,8 @@ export function App() {
         <SettingsSheet
           app={app}
           settings={settings}
-          onOpen={(p) => { setReturnTo('settings'); setSheet(p); }}
+          onOpen={(p) => { setReturnTo(undefined); setSheet(p); }}
+          onExport={() => { setSheet(undefined); exportIcs(); }}
           onCleared={(msg) => { say(msg); refresh(); }}
           onClose={() => setSheet(undefined)}
         />
