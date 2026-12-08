@@ -67,7 +67,7 @@ export function DayRing({ agenda, nowMinute, isPast, selected, onSelect }: Props
       {/* 外圈细线：一整天 + 已走过的部分 */}
       <circle cx={C} cy={C} r={hairline} fill="none" stroke="var(--fill-2)" strokeWidth={1.5} />
       {nowMinute !== undefined && nowMinute > 2 && (
-        <path d={arcPath(hairline, 0, nowMinute)} fill="none" stroke="var(--now-track)" strokeWidth={2} strokeLinecap="round" />
+        <path d={arcPath(hairline, 0, nowMinute)} fill="none" stroke="var(--now-track)" strokeWidth={1.75} strokeLinecap="round" />
       )}
 
       {/* 刻度与时间 */}
@@ -160,34 +160,29 @@ export function DayRing({ agenda, nowMinute, isPast, selected, onSelect }: Props
         );
       })}
 
-      {/* 现在：表盘式细指针 + 液态玻璃微光珠（跨越外圈轨道，直观看出当前安排的进度，不与红色 DDL 点混淆） */}
+      {/* 现在：极简单根径向细线（由内向外渐亮，跨越外圈轨道与进度细线，无多余圆点） */}
       {nowMinute !== undefined && (() => {
         const inner = polar(OUTER - track / 2 - 4, nowMinute);
-        const tip = polar(hairline + 4, nowMinute);
-        const bead = polar(hairline, nowMinute);
+        const outer = polar(hairline + 5, nowMinute);
+        const gradId = `nowg${uid}`;
         return (
-          <g pointerEvents="none" className="now-hand">
+          <g pointerEvents="none" className="now-line">
+            <defs>
+              <linearGradient id={gradId} gradientUnits="userSpaceOnUse" x1={inner.x} y1={inner.y} x2={outer.x} y2={outer.y}>
+                <stop offset="0" style={{ stopColor: 'var(--now-line)' }} stopOpacity={0.42} />
+                <stop offset="0.55" style={{ stopColor: 'var(--now-line)' }} stopOpacity={0.92} />
+                <stop offset="1" style={{ stopColor: 'var(--now-line)' }} stopOpacity={1} />
+              </linearGradient>
+            </defs>
             <line
               x1={inner.x}
               y1={inner.y}
-              x2={tip.x}
-              y2={tip.y}
-              stroke="var(--now-casing)"
-              strokeWidth={4}
+              x2={outer.x}
+              y2={outer.y}
+              stroke={`url(#${gradId})`}
+              strokeWidth={2.2}
               strokeLinecap="round"
             />
-            <line
-              x1={inner.x}
-              y1={inner.y}
-              x2={tip.x}
-              y2={tip.y}
-              stroke="var(--now-needle)"
-              strokeWidth={1.8}
-              strokeLinecap="round"
-            />
-            <circle className="now-pulse" cx={bead.x} cy={bead.y} r={6.5} fill="var(--now-glow)" />
-            <circle cx={bead.x} cy={bead.y} r={3.6} fill="var(--now-needle)" stroke="var(--now-rim)" strokeWidth={1.4} />
-            <circle cx={bead.x} cy={bead.y} r={1.3} fill="var(--now-core)" />
           </g>
         );
       })()}

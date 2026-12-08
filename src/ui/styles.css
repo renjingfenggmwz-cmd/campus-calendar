@@ -399,29 +399,18 @@ html[data-refract='webgl'] .lg[data-gl] {
 .ring-svg .arc.past { opacity: 0.5; }
 .ring-svg .arc.past.dim { opacity: 0.18; }
 @keyframes draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
-/* “现在”表盘细指针 + 玻璃珠（适配浅色/深色透明玻璃，不留不透明切口色块） */
+/* “现在”单根径向刻度线：克制、利落，浅/深色玻璃下自动适配对比度 */
 :root {
-  --now-track: rgba(28, 28, 30, 0.34);
-  --now-needle: #1c1c1e;
-  --now-casing: rgba(255, 255, 255, 0.72);
-  --now-rim: rgba(255, 255, 255, 0.92);
-  --now-core: #ffffff;
-  --now-glow: rgba(10, 132, 255, 0.24);
+  --now-track: rgba(28, 28, 30, 0.26);
+  --now-line: #1c1c1e;
+  --now-shadow: 0 1px 2px rgba(255, 255, 255, 0.7);
 }
 :root[data-scheme='dark'] {
-  --now-track: rgba(255, 255, 255, 0.42);
-  --now-needle: #ffffff;
-  --now-casing: rgba(0, 0, 0, 0.35);
-  --now-rim: rgba(255, 255, 255, 0.35);
-  --now-core: #0a84ff;
-  --now-glow: rgba(255, 255, 255, 0.26);
+  --now-track: rgba(255, 255, 255, 0.34);
+  --now-line: #ffffff;
+  --now-shadow: 0 0 6px rgba(255, 255, 255, 0.32);
 }
-.ring-svg .now-hand { filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.22)); }
-.ring-svg .now-pulse { animation: now-breathe 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-@keyframes now-breathe {
-  0%, 100% { opacity: 0.45; transform: scale(0.92); }
-  50% { opacity: 0.9; transform: scale(1.25); }
-}
+.ring-svg .now-line { filter: drop-shadow(var(--now-shadow)); }
 .ring-svg .center-text { animation: swap 0.4s var(--spring) both; }
 .legend {
   display: flex;
