@@ -25,12 +25,17 @@ interface Props<T extends string> {
   draggable?: boolean;
 }
 
+const LENS_ZOOM = 1.12;
+
 export function Segmented<T extends string>({ options, value, onChange, ariaLabel, className = '', draggable = false }: Props<T>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const root = useRef<HTMLElement>(null);
   const drop = useRef<HTMLElement | null>(null);
   const [active, setActive] = useState(value);
   const [pos, setPos] = useState<{ x: number; w: number }>();
+  // 透镜层：水滴里放一份放大的标签副本，和底下的标签对齐（真实的“放大镜”折射）
+  const lens = useRef<HTMLSpanElement | null>(null);
+  const [lay, setLay] = useState<{ items: { l: number; t: number; w: number; h: number }[]; W: number; H: number; top: number }>();
   const [moving, setMoving] = useState(false);
   const first = useRef(true);
   const drag = useRef<{ x0: number; left: number; moved: boolean; near: number } | null>(null);
@@ -43,7 +48,20 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
     const i = options.findIndex((o) => o.value === active);
     const el = refs.current[i];
     if (el) setPos((p) => (p && p.x === el.offsetLeft && p.w === el.offsetWidth ? p : { x: el.offsetLeft, w: el.offsetWidth }));
-  }, [options, active]);
+    const box = root.current;
+    if (draggable && box) {
+      const items = refs.current.map((b) => ({ l: b?.offsetLeft ?? 0, t: b?.offsetTop ?? 0, w: b?.offsetWidth ?? 0, h: b?.offsetHeight ?? 0 }));
+      const next = { items, W: box.clientWidth, H: box.clientHeight, top: drop.current?.offsetTop ?? 5 };
+      setLay((p) => (p && JSON.stringify(p) === JSON.stringify(next) ? p : next));
+    }
+  }, [options, active, draggable]);
+
+  const placeLens = (x: number, w: number) => {
+    const l = lens.current;
+    if (!l) return;
+    l.style.transformOrigin = `${x + w / 2}px 50%`;
+    l.style.transform = `translateX(${-x}px) scale(${LENS_ZOOM})`;
+  };
 
   // 容器尺寸变化（转屏、窗口缩放、字体加载完成）时重新对齐水滴
   useLayoutEffect(() => {
@@ -121,7 +139,8 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
     let x = e.clientX - d.left - w / 2;
     if (x < min) x = min - Math.sqrt(min - x) * 2.2;
     if (x > max) x = max + Math.sqrt(x - max) * 2.2;
-    el.style.transform = `translateX(${x}px)`;
+    el.style.translate = `${x}px 0`;
+    placeLens(x, w);
     const near = nearestIndex(x + w / 2);
     if (near !== d.near) {
       d.near = near;
@@ -143,8 +162,9 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
     if (el && target) {
       el.classList.remove('lifted');
       // 直接写到目标位置：即使选中项没变（拖了一圈又回来），也能弹回原位
-      el.style.transform = `translateX(${target.offsetLeft}px)`;
+      el.style.translate = `${target.offsetLeft}px 0`;
       el.style.width = `${target.offsetWidth}px`;
+      placeLens(target.offsetLeft, target.offsetWidth);
     }
     if (commit && options[idx]) select(options[idx].value);
   };
@@ -193,8 +213,29 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
           bezel={11}
           strength={16}
           aria-hidden
-          style={{ width: pos.w, transform: `translateX(${pos.x}px)` }}
-        />
+          // 位移用 translate 属性：浮起时的 scale 不会把位移一起放大，水滴始终在手指正下方
+          style={{ width: pos.w, translate: `${pos.x}px 0` }}
+        >
+          {draggable && lay && (
+            <span
+              ref={lens}
+              className="seg-lens"
+              style={{
+                width: lay.W,
+                height: lay.H,
+                top: -lay.top,
+                transformOrigin: `${pos.x + pos.w / 2}px 50%`,
+                transform: `translateX(${-pos.x}px) scale(${LENS_ZOOM})`,
+              }}
+            >
+              {options.map((o, i) => (
+                <span key={o.value} className="lens-item" style={{ left: lay.items[i]?.l, top: lay.items[i]?.t, width: lay.items[i]?.w, height: lay.items[i]?.h }}>
+                  {o.label}
+                </span>
+              ))}
+            </span>
+          )}
+        </Glass>
       )}
     </Glass>
   );

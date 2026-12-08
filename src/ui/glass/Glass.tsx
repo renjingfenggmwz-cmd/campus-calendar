@@ -154,6 +154,8 @@ export function Glass({
           </filter>
         </svg>
       )}
+      {/* 没有折射滤镜（iPhone 上的 Safari）时：边缘一圈更模糊、更亮的“厚玻璃”带，模拟光在边缘被弯折 */}
+      {!map && variant === 'clear' && <span className="lg-edge" aria-hidden />}
       {children}
     </Tag>
   );

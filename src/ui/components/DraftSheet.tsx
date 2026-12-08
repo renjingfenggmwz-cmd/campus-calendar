@@ -14,16 +14,20 @@ interface Props {
   onAlternative(draftId: Id, itemId: Id, idx: number): Promise<void>;
   onApply(draftId: Id): Promise<void>;
   onParse(text: string): Promise<void>;
+  onSetup(): void;
 }
 
-export function DraftSheet({ drafts, onClose, onDecide, onAlternative, onApply, onParse }: Props) {
+export function DraftSheet({ drafts, onClose, onDecide, onAlternative, onApply, onParse, onSetup }: Props) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
 
   return (
     <Sheet label="AI 秘书" onClose={onClose}>
         <h3>AI 秘书</h3>
-        <div className="sheet-sub">粘贴群通知或说一句安排，AI 解析后先放在这里，确认了才写进日历</div>
+        <div className="sheet-sub">
+          粘贴群通知或说一句安排，AI 解析后先放在这里，确认了才写进日历。
+          <a href="#" onClick={(e) => { e.preventDefault(); onSetup(); }}>设置 API Key</a>
+        </div>
 
         <section>
           <textarea

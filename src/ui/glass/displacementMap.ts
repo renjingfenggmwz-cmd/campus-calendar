@@ -76,6 +76,8 @@ export function displacementMap(width: number, height: number, radius: number, b
  */
 export function supportsRefraction(): boolean {
   if (typeof navigator === 'undefined') return false;
+  // 预览 iPhone 上的样子：网址加 ?glass=basic
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('glass') === 'basic') return false;
   const brands = (navigator as Navigator & { userAgentData?: { brands: { brand: string }[] } }).userAgentData?.brands;
   return !!brands?.some((b) => /Chromium|Google Chrome|Microsoft Edge|Opera/i.test(b.brand));
 }

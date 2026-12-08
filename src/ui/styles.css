@@ -123,6 +123,36 @@ html { -webkit-text-size-adjust: 100%; }
 }
 .lg-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
 
+/*
+ * iPhone（WebKit 不支持折射滤镜）上的“厚玻璃”：
+ * 中间几乎不模糊，看得清背后；边缘一圈更模糊、更亮、更饱和，像光在弧面边缘被弯折；
+ * 再加上下两道内阴影，做出弧面的体积感。
+ */
+.lg-fallback.lg-clear {
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.2)) saturate(190%) brightness(1.06);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.2)) saturate(190%) brightness(1.06);
+  box-shadow:
+    var(--shadow-sm),
+    inset 0 1px 0 rgba(var(--rim), 0.85),
+    inset 0 -1px 0 rgba(var(--rim), 0.25),
+    inset 0 0 0 0.5px rgba(var(--rim), 0.5),
+    inset 0 10px 14px -12px rgba(var(--rim), 0.55),
+    inset 0 -10px 16px -12px rgba(0, 0, 0, 0.22);
+}
+.lg-edge {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  padding: clamp(4px, 14%, 7px);
+  pointer-events: none;
+  backdrop-filter: blur(5px) saturate(240%) brightness(1.2) contrast(1.05);
+  -webkit-backdrop-filter: blur(5px) saturate(240%) brightness(1.2) contrast(1.05);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
 /* 边缘高光：左上、右下两道反光，中间渐隐 */
 .lg::before {
   content: '';
@@ -276,7 +306,7 @@ html { -webkit-text-size-adjust: 100%; }
   pointer-events: none;
   background: rgba(var(--rim), 0.2) !important;
   box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.25), inset 0 0 0 0.5px rgba(var(--rim), 0.6), inset 0 1px 1px rgba(var(--rim), 0.8) !important;
-  transition: transform 0.6s var(--spring-bouncy), width 0.5s var(--spring) !important;
+  transition: translate 0.6s var(--spring-bouncy), width 0.5s var(--spring) !important;
 }
 :root[data-scheme='dark'] .seg-drop { background: rgba(255, 255, 255, 0.1) !important; }
 .seg-drop.moving { animation: squish 0.42s var(--spring); }
@@ -288,9 +318,33 @@ html { -webkit-text-size-adjust: 100%; }
   box-shadow: 0 10px 28px -6px rgba(0, 0, 0, 0.35), inset 0 0 0 0.5px rgba(var(--rim), 0.7), inset 0 1px 1px rgba(var(--rim), 0.9) !important;
   transition: scale 0.35s var(--spring-bouncy), box-shadow 0.3s ease, background 0.3s ease !important;
 }
-.seg-drop:not(.lifted) { transition: transform 0.6s var(--spring-bouncy), width 0.5s var(--spring), scale 0.45s var(--spring-bouncy), box-shadow 0.3s ease !important; }
+.seg-drop:not(.lifted) { transition: translate 0.6s var(--spring-bouncy), width 0.5s var(--spring), scale 0.45s var(--spring-bouncy), box-shadow 0.3s ease !important; }
 .seg.is-dragging .seg-btn[aria-selected='true']:not(.near) { color: var(--text-2); }
 .seg.is-dragging .seg-btn.near { color: var(--text); }
+
+/* 水滴里的放大镜：放大的标签副本，和底下的标签对齐，跟着水滴一起走 */
+.seg-drop:has(.seg-lens) { overflow: hidden; }
+.seg-lens {
+  position: absolute;
+  left: 0;
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 0.6s var(--spring-bouncy), transform-origin 0.6s var(--spring-bouncy);
+}
+.seg.is-dragging .seg-lens { transition: none; }
+.seg-lens .lens-item {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--accent);
+}
+/* 水滴本身把底下原来的标签再糊一点，让放大的那份更清楚 */
+.tabs .seg-drop.lg-fallback { backdrop-filter: blur(3px) saturate(200%) brightness(1.08); -webkit-backdrop-filter: blur(3px) saturate(200%) brightness(1.08); }
 @keyframes squish {
   0% { scale: 1 1; }
   35% { scale: 1.22 0.82; }
@@ -812,3 +866,33 @@ html[data-vt='fade']::view-transition-new(main) { animation-name: vt-fade-in; }
   .swatches { grid-template-columns: repeat(4, 1fr); gap: 8px; }
 }
 @keyframes sheet-up { from { transform: translateY(105%); } }
+
+/* 设置列表（iOS 分组列表的样子） */
+.set-list { border-radius: 20px; background: var(--fill); overflow: hidden; }
+.set-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.set-row + .set-row { box-shadow: inset 0 0.5px 0 rgba(var(--rim), 0.25); }
+.set-row:active { background: var(--fill-2); }
+.set-ic { width: 34px; height: 34px; flex: none; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: #fff; }
+.set-row:nth-child(2) .set-ic { background: #ff9f0a; }
+.set-row:nth-child(3) .set-ic { background: #af52de; }
+.set-ic svg { width: 19px; height: 19px; }
+.set-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.set-text b { font-size: 16px; font-weight: 600; }
+.set-text small { font-size: 12.5px; color: var(--text-2); line-height: 1.4; }
+.set-text small.on { color: var(--c-life); }
+.set-go { color: var(--text-2); opacity: 0.6; display: inline-flex; }
+.set-row.danger .set-ic { background: var(--c-deadline); }
+.set-row.danger b { color: var(--c-deadline); }
+.set-row.danger.confirm { background: color-mix(in srgb, var(--c-deadline) 14%, transparent); }
+.sheet .sheet-sub a { color: var(--accent); font-weight: 600; text-decoration: none; margin-left: 4px; }

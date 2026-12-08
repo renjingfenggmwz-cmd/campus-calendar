@@ -373,6 +373,19 @@ describe('AI 草稿闭环', () => {
 /* ============================================================
  * 备份
  * ============================================================ */
+describe('清空日程', () => {
+  it('只删非 Canvas 的日程、待办、课程和草稿，Canvas 同步的保留', async () => {
+    const { app } = setup({});
+    await app.events.create({ type: 'event', subtype: 'meeting', tag: 'monitor', title: '班会', allDay: false, start: DT('2026-12-10T15:00'), end: DT('2026-12-10T16:00'), reminders: [] });
+    await app.tasks.create({ type: 'task', subtype: 'todo', status: 'todo', priority: 1, tag: 'life', title: '买牛奶', reminders: [], subtasks: [] } as unknown as TaskInput);
+    await app.deps.db.tasks.put({ ...(await app.deps.db.tasks.toArray())[0], id: 'c1' as Id, title: 'Canvas 作业', source: { kind: 'canvas', externalKey: 'canvas:x:assignment:1', remoteHash: 'h', syncedAt: '2026-12-01T00:00:00Z' as Instant } } as Task);
+    const r = await app.backup.clearSchedules();
+    expect(r).toEqual({ events: 1, tasks: 1 });
+    expect((await app.deps.db.tasks.toArray()).map((t) => t.title)).toEqual(['Canvas 作业']);
+    expect(await app.deps.db.events.count()).toBe(0);
+  });
+});
+
 describe('备份导入导出', () => {
   it('导出不含密钥和背景图；替换导入到新设备后数据一致', async () => {
     const a = setup();

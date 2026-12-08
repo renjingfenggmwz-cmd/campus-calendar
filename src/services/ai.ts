@@ -67,7 +67,27 @@ export function createAiService(deps: ServiceDeps, settings: SettingsService, ev
     }
   }
 
-  return { parse, extractAnnouncement };
+  /**
+   * 设置页“保存并测试”：查询余额（不消耗额度），顺便告诉用户还剩多少钱。
+   */
+  async function testKey(apiKey: string): Promise<{ ok: true; balance?: string } | { ok: false; reason: string }> {
+    const s = await settings.get();
+    const f = deps.fetchImpl ?? fetch;
+    try {
+      const res = await f(`${s.ai.baseUrl.replace(/\/$/, '')}/user/balance`, { headers: { authorization: `Bearer ${apiKey.trim()}` } });
+      if (res.status === 401) return { ok: false, reason: 'Key 无效，请检查是否复制完整' };
+      if (!res.ok) return { ok: false, reason: `DeepSeek 返回错误 ${res.status}` };
+      const body = (await res.json()) as { is_available?: boolean; balance_infos?: { currency: string; total_balance: string }[] };
+      const b = body.balance_infos?.[0];
+      const balance = b ? `${b.currency === 'CNY' ? '¥' : b.currency + ' '}${b.total_balance}` : undefined;
+      if (body.is_available === false) return { ok: false, reason: `Key 有效，但账户余额不足${balance ? `（${balance}）` : ''}，请先到 DeepSeek 开放平台充值` };
+      return { ok: true, balance };
+    } catch {
+      return { ok: false, reason: '连不上 DeepSeek，请检查网络' };
+    }
+  }
+
+  return { parse, extractAnnouncement, testKey };
 }
 
 export type AiService = ReturnType<typeof createAiService>;

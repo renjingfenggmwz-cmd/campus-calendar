@@ -11,7 +11,10 @@ import { addDays, dateOf, instantToLocal, localToMinutes, mondayOf } from '../co
 import { deliverFile } from '../platform/download';
 import { createServices, type Services } from '../services';
 import { AppearanceSheet, DEFAULT_TAG_COLORS } from './components/AppearanceSheet';
+import { AiSettingsSheet } from './components/AiSettingsSheet';
 import { CanvasSheet, syncSummary } from './components/CanvasSheet';
+import { SettingsSheet, type SettingsPage } from './components/SettingsSheet';
+import { AiNotConfiguredError } from '../services/ai';
 import { Backdrop } from './components/Backdrop';
 import { TaskList, Timeline } from './components/DayPanel';
 import { DayRing } from './components/DayRing';
@@ -19,15 +22,15 @@ import { DraftSheet } from './components/DraftSheet';
 import { MonthGrid } from './components/MonthGrid';
 import { MonthTable } from './components/MonthTable';
 import { WeekStrip, type WeekDay } from './components/WeekStrip';
-import { seedDemo } from './demo/seed';
+import { prepare } from './setup';
 import { BG_PRESETS, dateTitle, isDarkBg, TAG_LABEL, tagColor } from './format';
 import { Glass, GlassProvider } from './glass/Glass';
 import { Segmented } from './glass/Segmented';
 import { useIsMobile, useSwipe, withTransition } from './hooks';
-import { CalendarIcon, ChecklistIcon, ChevronLeft, ChevronRight, PaletteIcon, RingIcon, ShareIcon, Sparkles, SyncIcon } from './icons';
+import { CalendarIcon, ChecklistIcon, ChevronLeft, ChevronRight, GearIcon, RingIcon, ShareIcon, Sparkles } from './icons';
 
 const app: Services = createServices({ canvasProxyBase: import.meta.env.VITE_CANVAS_PROXY || undefined });
-const ready = seedDemo(app);
+const ready = prepare(app);
 
 type View = 'day' | 'month' | 'tasks';
 
@@ -74,7 +77,10 @@ export function App() {
   const [date, setDate] = useState<LocalDate>();
   const [data, setData] = useState<Data>();
   const [selected, setSelected] = useState<string>();
-  const [sheet, setSheet] = useState<'appearance' | 'ai' | 'canvas'>();
+  const [sheet, setSheet] = useState<'settings' | 'ai' | SettingsPage>();
+  // 子设置页关掉后回到哪里（从设置进来回设置，从 AI 秘书进来回 AI 秘书）
+  const [returnTo, setReturnTo] = useState<'settings' | 'ai'>();
+  const closeSub = () => { setSheet(returnTo); setReturnTo(undefined); };
   const [toast, setToast] = useState<string>();
 
   const say = useCallback((msg: string) => {
@@ -311,8 +317,7 @@ export function App() {
         {mobile ? (
           <div className="m-actions">
             <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={exportIcs} aria-label="导出到手机日历"><ShareIcon /></Glass>
-            <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={() => setSheet('canvas')} aria-label="Canvas 同步"><SyncIcon /></Glass>
-            <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={() => setSheet('appearance')} aria-label="外观"><PaletteIcon /></Glass>
+            <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={() => setSheet('settings')} aria-label="设置"><GearIcon /></Glass>
           </div>
         ) : (
           <nav className="toolbar" aria-label="工具栏">
@@ -326,8 +331,7 @@ export function App() {
               <Sparkles /> AI 秘书 {pendingCount > 0 && <span className="badge">{pendingCount}</span>}
             </Glass>
             <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={exportIcs} title="导出 .ics 到手机日历" aria-label="导出 .ics 到手机日历"><ShareIcon /></Glass>
-            <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={() => setSheet('canvas')} title="Canvas 同步" aria-label="Canvas 同步"><SyncIcon /></Glass>
-            <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={() => setSheet('appearance')} title="外观" aria-label="外观"><PaletteIcon /></Glass>
+            <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={() => setSheet('settings')} title="设置" aria-label="设置"><GearIcon /></Glass>
           </nav>
         )}
 
@@ -345,7 +349,19 @@ export function App() {
       )}
 
       {sheet === 'appearance' && (
-        <AppearanceSheet value={appearance} onChange={updateAppearance} onClose={() => setSheet(undefined)} onReset={async () => { await app.deps.db.delete(); location.reload(); }} />
+        <AppearanceSheet value={appearance} onChange={updateAppearance} onClose={closeSub} />
+      )}
+      {sheet === 'settings' && settings && (
+        <SettingsSheet
+          app={app}
+          settings={settings}
+          onOpen={(p) => { setReturnTo('settings'); setSheet(p); }}
+          onCleared={(msg) => { say(msg); refresh(); }}
+          onClose={() => setSheet(undefined)}
+        />
+      )}
+      {sheet === 'aiSettings' && settings && (
+        <AiSettingsSheet app={app} settings={settings} onSettings={setSettings} onClose={closeSub} />
       )}
       {sheet === 'canvas' && settings && (
         <CanvasSheet
@@ -353,13 +369,14 @@ export function App() {
           settings={settings}
           onSettings={setSettings}
           onSynced={() => refresh()}
-          onClose={() => setSheet(undefined)}
+          onClose={closeSub}
         />
       )}
       {sheet === 'ai' && (
         <DraftSheet
           drafts={drafts}
           onClose={() => setSheet(undefined)}
+          onSetup={() => { setReturnTo('ai'); setSheet('aiSettings'); }}
           onDecide={async (d, i, x) => { await app.drafts.setDecision(d, i, x); refresh(); }}
           onAlternative={async (d, i, idx) => { await app.drafts.useAlternative(d, i, idx); refresh(); }}
           onApply={async (d) => {
@@ -373,6 +390,7 @@ export function App() {
               refresh();
             } catch (e) {
               say(e instanceof Error ? e.message : String(e));
+              if (e instanceof AiNotConfiguredError) { setReturnTo('ai'); setSheet('aiSettings'); }
             }
           }}
         />

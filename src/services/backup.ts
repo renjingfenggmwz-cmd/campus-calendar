@@ -162,7 +162,25 @@ export function createBackupService(deps: ServiceDeps, settings: SettingsService
     return report;
   }
 
-  return { exportBackup, importBackup };
+  /**
+   * 清空日程：删掉所有不是从 Canvas 同步来的日程、待办、课程和 AI 草稿。
+   * Canvas 同步的内容、学期设置、外观和密钥都保留。不可撤销。
+   */
+  async function clearSchedules(): Promise<{ events: number; tasks: number }> {
+    const notCanvas = (x: { source: { kind: string } }) => x.source.kind !== 'canvas';
+    return db.transaction('rw', [db.events, db.tasks, db.courses, db.drafts], async () => {
+      const events = await db.events.filter(notCanvas).primaryKeys();
+      const tasks = await db.tasks.filter(notCanvas).primaryKeys();
+      const courses = await db.courses.filter(notCanvas).primaryKeys();
+      await db.events.bulkDelete(events);
+      await db.tasks.bulkDelete(tasks);
+      await db.courses.bulkDelete(courses);
+      await db.drafts.clear();
+      return { events: events.length, tasks: tasks.length };
+    });
+  }
+
+  return { exportBackup, importBackup, clearSchedules };
 }
 
 export type BackupService = ReturnType<typeof createBackupService>;

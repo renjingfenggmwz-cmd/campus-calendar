@@ -22,10 +22,9 @@ interface Props {
   value: UiAppearance;
   onChange(v: UiAppearance): void;
   onClose(): void;
-  onReset(): void;
 }
 
-export function AppearanceSheet({ value, onChange, onClose, onReset }: Props) {
+export function AppearanceSheet({ value, onChange, onClose }: Props) {
   const set = (patch: Partial<UiAppearance>) => onChange({ ...value, ...patch });
   const colors = { ...DEFAULT_TAG_COLORS, ...value.tagColors };
   const solid = value.background.kind === 'solid' ? value.background.color : '#f2f2f7';
@@ -97,10 +96,6 @@ export function AppearanceSheet({ value, onChange, onClose, onReset }: Props) {
               <input type="color" value={colors[t]} onChange={(e) => set({ tagColors: { ...value.tagColors, [t]: e.target.value } })} />
             </label>
           ))}
-        </section>
-
-        <section>
-          <button className="btn ghost" onClick={onReset}>重置演示数据</button>
         </section>
     </Sheet>
   );
