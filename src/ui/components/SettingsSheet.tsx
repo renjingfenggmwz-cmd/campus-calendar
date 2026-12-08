@@ -4,10 +4,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Settings } from '../../core/model/types';
 import type { Services } from '../../services';
-import { BackupIcon, ChevronRight, PaletteIcon, SemesterIcon, ShareIcon, Sparkles, SyncIcon, TrashIcon } from '../icons';
+import { BackupIcon, ChevronRight, EamsIcon, PaletteIcon, SemesterIcon, ShareIcon, Sparkles, SyncIcon, TrashIcon } from '../icons';
 import { Sheet } from './Sheet';
 
-export type SettingsPage = 'appearance' | 'semester' | 'canvas' | 'aiSettings' | 'backup';
+export type SettingsPage = 'appearance' | 'semester' | 'eams' | 'canvas' | 'aiSettings' | 'backup';
 
 interface Props {
   app: Services;
@@ -52,6 +52,7 @@ export function SettingsSheet({ app, settings, onOpen, onCleared, onExport, onCl
       <div className="set-list">
         <Row icon={<PaletteIcon />} title="外观" detail="背景、深浅、颜色" onClick={() => onOpen('appearance')} />
         <Row icon={<SemesterIcon />} title="学期与校历" detail={semesterName ?? '未设置学期'} on={!!semesterName} onClick={() => onOpen('semester')} />
+        <Row icon={<EamsIcon />} title="教务课表与考试" detail="导入树维教务（上财 eams）课表与期末考" onClick={() => onOpen('eams')} />
         <Row icon={<SyncIcon />} title="Canvas 同步" detail={canvasOn ? `已连接 ${settings.canvas.host}` : '未连接'} on={canvasOn} onClick={() => onOpen('canvas')} />
         <Row icon={<Sparkles />} title="AI 秘书" detail={aiOn ? '已设置 DeepSeek Key' : '未设置 Key'} on={aiOn} onClick={() => onOpen('aiSettings')} />
       </div>

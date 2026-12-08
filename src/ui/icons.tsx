@@ -142,3 +142,11 @@ export const SemesterIcon = () => (
     <path d="M21 10v5" />
   </svg>
 );
+
+/** 教务导入：课表文档 */
+export const EamsIcon = () => (
+  <svg {...base}>
+    <rect x="4" y="3.5" width="16" height="17" rx="2.5" />
+    <path d="M8 8.5h8M8 12.5h8M8 16.5h5" />
+  </svg>
+);

@@ -399,9 +399,29 @@ html[data-refract='webgl'] .lg[data-gl] {
 .ring-svg .arc.past { opacity: 0.5; }
 .ring-svg .arc.past.dim { opacity: 0.18; }
 @keyframes draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
-/* “现在”红点外圈的切口颜色：接近卡片本身的颜色，让红点像嵌在细线上 */
-:root { --now-cut: rgba(255, 255, 255, 0.95); }
-:root[data-scheme='dark'] { --now-cut: #2a2d35; }
+/* “现在”表盘细指针 + 玻璃珠（适配浅色/深色透明玻璃，不留不透明切口色块） */
+:root {
+  --now-track: rgba(28, 28, 30, 0.34);
+  --now-needle: #1c1c1e;
+  --now-casing: rgba(255, 255, 255, 0.72);
+  --now-rim: rgba(255, 255, 255, 0.92);
+  --now-core: #ffffff;
+  --now-glow: rgba(10, 132, 255, 0.24);
+}
+:root[data-scheme='dark'] {
+  --now-track: rgba(255, 255, 255, 0.42);
+  --now-needle: #ffffff;
+  --now-casing: rgba(0, 0, 0, 0.35);
+  --now-rim: rgba(255, 255, 255, 0.35);
+  --now-core: #0a84ff;
+  --now-glow: rgba(255, 255, 255, 0.26);
+}
+.ring-svg .now-hand { filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.22)); }
+.ring-svg .now-pulse { animation: now-breathe 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes now-breathe {
+  0%, 100% { opacity: 0.45; transform: scale(0.92); }
+  50% { opacity: 0.9; transform: scale(1.25); }
+}
 .ring-svg .center-text { animation: swap 0.4s var(--spring) both; }
 .legend {
   display: flex;
@@ -919,8 +939,9 @@ html[data-vt='fade']::view-transition-new(main) { animation-name: vt-fade-in; }
 .set-row:active { background: var(--fill-2); }
 .set-ic { width: 34px; height: 34px; flex: none; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: #fff; }
 .set-row:nth-child(2) .set-ic { background: #5856d6; }
-.set-row:nth-child(3) .set-ic { background: #ff9f0a; }
-.set-row:nth-child(4) .set-ic { background: #af52de; }
+.set-row:nth-child(3) .set-ic { background: #30b0c7; }
+.set-row:nth-child(4) .set-ic { background: #ff9f0a; }
+.set-row:nth-child(5) .set-ic { background: #af52de; }
 .set-ic svg { width: 19px; height: 19px; }
 .set-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .set-text b { font-size: 16px; font-weight: 600; }
@@ -981,3 +1002,5 @@ input.switch:checked::after { transform: translateX(18px); }
 .link-btn { border: 0; background: none; color: var(--accent); font-weight: 600; padding: 0; margin-left: 6px; cursor: pointer; text-decoration: underline; }
 .chip.ov-holiday { background: color-mix(in srgb, var(--c-deadline) 16%, transparent); color: var(--c-deadline); }
 .chip.ov-makeup { background: color-mix(in srgb, var(--c-monitor) 18%, transparent); color: var(--c-monitor); }
+.eams-preview-list { margin-top: 8px; padding-top: 8px; border-top: 0.5px solid var(--hairline); display: flex; flex-direction: column; gap: 2px; }
+.eams-preview-list .hint { margin-top: 0; }

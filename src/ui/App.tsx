@@ -31,6 +31,7 @@ const AiSettingsSheet = lazy(() => import('./components/AiSettingsSheet').then((
 const BackupSheet = lazy(() => import('./components/BackupSheet').then((m) => ({ default: m.BackupSheet })));
 const CanvasSheet = lazy(() => import('./components/CanvasSheet').then((m) => ({ default: m.CanvasSheet })));
 const DraftSheet = lazy(() => import('./components/DraftSheet').then((m) => ({ default: m.DraftSheet })));
+const EamsImportSheet = lazy(() => import('./components/EamsImportSheet').then((m) => ({ default: m.EamsImportSheet })));
 const ItemEditor = lazy(() => import('./components/ItemEditor').then((m) => ({ default: m.ItemEditor })));
 const SemesterSheet = lazy(() => import('./components/SemesterSheet').then((m) => ({ default: m.SemesterSheet })));
 const SettingsSheet = lazy(() => import('./components/SettingsSheet').then((m) => ({ default: m.SettingsSheet })));
@@ -471,6 +472,17 @@ export function App() {
               say(msg);
               refresh();
               closeSub();
+            }}
+            onClose={closeSub}
+          />
+        )}
+        {sheet === 'eams' && (
+          <EamsImportSheet
+            app={app}
+            onImported={async (msg) => {
+              setSettings(await app.settings.get());
+              say(msg);
+              refresh();
             }}
             onClose={closeSub}
           />

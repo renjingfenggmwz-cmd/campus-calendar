@@ -13,6 +13,7 @@ import { createCanvasService } from './canvas';
 import type { ServiceDeps } from './deps';
 import { createExportService } from './exporter';
 import { createDraftService } from './drafts';
+import { createEamsService } from './eams';
 import { createEventService } from './events';
 import { createSemesterService } from './semesters';
 import { createSettingsService } from './settings';
@@ -30,13 +31,15 @@ export function createServices(overrides: Partial<ServiceDeps> = {}) {
   const settings = createSettingsService(deps);
   const events = createEventService(deps, settings);
   const tasks = createTaskService(deps, events);
+  const semesters = createSemesterService(deps, settings);
   return {
     deps,
     settings,
     events,
     tasks,
-    semesters: createSemesterService(deps, settings),
+    semesters,
     drafts: createDraftService(deps, events, tasks),
+    eams: createEamsService(deps, settings, semesters, events),
     backup: createBackupService(deps, settings),
     canvas: createCanvasService(deps, settings),
     ai: createAiService(deps, settings, events),

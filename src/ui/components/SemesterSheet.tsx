@@ -9,6 +9,7 @@ import type { CalendarOverride, Id, LocalDate, LocalTime, PeriodSlot, Semester, 
 import { toTeachingWeek } from '../../core/time/teachingWeek';
 import { addDays, mondayOf, weekdayOf } from '../../core/time/tz';
 import type { Services } from '../../services';
+import { SUFE_PERIODS } from '../../integrations/eams/parse';
 import { WEEKDAY } from '../format';
 import { Segmented } from '../glass/Segmented';
 import { Sheet } from './Sheet';
@@ -322,6 +323,9 @@ export function SemesterSheet({ app, settings, today, onSaved, onClose }: Props)
         <section>
           <div className="section-title">快速套用常见作息</div>
           <div className="actions" style={{ marginTop: 0, marginBottom: 14 }}>
+            <button className="btn" onClick={() => setDraft({ ...draft, periods: SUFE_PERIODS.map((p) => ({ ...p })) })}>
+              上财 14 节
+            </button>
             <button className="btn" onClick={() => setDraft({ ...draft, periods: PRESET_10.map((p) => ({ ...p })) })}>
               标准 10 节
             </button>
