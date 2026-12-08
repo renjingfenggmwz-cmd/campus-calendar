@@ -59,21 +59,6 @@ export function DayRing({ agenda, nowMinute, isPast, selected, onSelect }: Props
 
   return (
     <svg className="ring-svg" viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label="24 小时日计划">
-      <defs>
-        <radialGradient id="bead" cx="35%" cy="30%" r="75%">
-          <stop offset="0%" stopColor="#fff" />
-          <stop offset="55%" stopColor="#ffe5e3" />
-          <stop offset="100%" stopColor="#ff6b61" />
-        </radialGradient>
-        <linearGradient id="progress" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="var(--c-deadline)" stopOpacity="0.15" />
-          <stop offset="100%" stopColor="var(--c-deadline)" stopOpacity="0.9" />
-        </linearGradient>
-        <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
-          <feGaussianBlur stdDeviation="3" />
-        </filter>
-      </defs>
-
       {/* 轨道底色 */}
       {Array.from({ length: lanes }, (_, i) => (
         <circle key={i} cx={C} cy={C} r={radius(i)} fill="none" stroke="var(--fill)" strokeWidth={track} />
@@ -175,14 +160,13 @@ export function DayRing({ agenda, nowMinute, isPast, selected, onSelect }: Props
         );
       })}
 
-      {/* 现在：细线上的小珠子 */}
+      {/* 现在：苹果日历式的红点——实心、无渐变、无光晕，外圈一道和卡片同色的“切口”把它从细线上分开 */}
       {nowMinute !== undefined && (() => {
         const p = polar(hairline, nowMinute);
         return (
-          <g pointerEvents="none">
-            <circle className="bead-halo" cx={p.x} cy={p.y} r={7} fill="var(--c-deadline)" />
-            <circle cx={p.x} cy={p.y + 1} r={6} fill="rgba(0,0,0,0.22)" filter="url(#soft)" />
-            <circle cx={p.x} cy={p.y} r={5.5} fill="url(#bead)" stroke="rgba(255,255,255,0.9)" strokeWidth={1.2} />
+          <g pointerEvents="none" className="now-dot">
+            <circle cx={p.x} cy={p.y} r={5.5} fill="var(--now-cut)" />
+            <circle cx={p.x} cy={p.y} r={4} fill="var(--c-deadline)" />
           </g>
         );
       })()}

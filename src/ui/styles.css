@@ -399,8 +399,9 @@ html[data-refract='webgl'] .lg[data-gl] {
 .ring-svg .arc.past { opacity: 0.5; }
 .ring-svg .arc.past.dim { opacity: 0.18; }
 @keyframes draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
-/* “现在”珠子的光晕保持静止：一直呼吸的动画会让整张玻璃卡片每帧重绘，手机上很耗帧率 */
-.ring-svg .bead-halo { opacity: 0.35; }
+/* “现在”红点外圈的切口颜色：接近卡片本身的颜色，让红点像嵌在细线上 */
+:root { --now-cut: rgba(255, 255, 255, 0.95); }
+:root[data-scheme='dark'] { --now-cut: #2a2d35; }
 .ring-svg .center-text { animation: swap 0.4s var(--spring) both; }
 .legend {
   display: flex;
