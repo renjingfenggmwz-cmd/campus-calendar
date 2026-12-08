@@ -3,9 +3,8 @@
  *
  * 整个背景画成一张 SVG 图片：
  * - 显示：一个铺满屏幕的 <img>（object-fit: cover）。
- * - iPhone / Safari：同一张图交给 Glasswork 的 refract.js，用 WebGL 在每块玻璃下面
- *   重画一遍背景——边缘向内弯折、红蓝分开、再模糊增色——这就是玻璃的折射。
- *   （Safari 不支持 backdrop-filter: url()，只能这样做；Chrome 走 lens.js。）
+ * - 只有网址带 ?glass=webgl 时：同一张图交给 Glasswork 的 refract.js，用 WebGL 在每块玻璃下面
+ *   重画一遍背景（边缘折射）。默认关闭：拖动页面时它跟不上卡片，会留下拖影（见 glass/mode.ts）。
  *
  * 背景保持静止：一动，所有玻璃都要每帧重算，手机上会卡。
  */

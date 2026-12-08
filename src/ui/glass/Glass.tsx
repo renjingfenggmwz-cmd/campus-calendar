@@ -5,7 +5,7 @@
  * - 边缘折射：
  *   · Chrome / Edge：lens.js 给每个表面生成一张边缘位移贴图，接在 backdrop-filter 最后
  *     （var(--glass-lens,)），背景在玻璃边缘向内弯折，红蓝略微分开。
- *   · Safari / iPhone：不支持上面的写法，由 Backdrop.tsx 里的 WebGL（refract.js）把背景的折射画在玻璃下面。
+ *   · Safari / iPhone：不支持上面的写法，只用材质；跟着页面滚动完全同步，不拖影（见 ./mode.ts）。
  */
 import { useLayoutEffect, useRef, type CSSProperties, type HTMLAttributes, type ReactNode, type Ref } from 'react';
 import { liquidGlass } from './glasswork/lens.js';
