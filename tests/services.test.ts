@@ -402,7 +402,7 @@ describe('备份导入导出', () => {
     const r = await b.app.backup.importBackup(text, 'replace');
     expect(r.imported).toEqual({ events: 1, tasks: 1, courses: 0, semesters: 1 });
     expect((await b.app.settings.get()).activeSemesterId).toBe(SEM.id);
-    expect((await b.app.settings.get()).appearance.background.kind).toBe('gradient'); // 保留本机背景
+    expect((await b.app.settings.get()).appearance.background.kind).toBe('mesh'); // 保留本机背景
     const day = await b.app.events.dayAgenda(D('2026-12-10'));
     expect(day.segments).toHaveLength(1);
   });

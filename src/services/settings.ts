@@ -25,7 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   canvas: { enabled: false, autoSyncMinutes: 0, lookbackDays: 14, lookaheadDays: 120 },
   appearance: {
     scheme: 'auto',
-    background: { kind: 'gradient', stops: ['#dfe9f3', '#ffffff'], angle: 160 },
+    background: { kind: 'mesh', colors: ['#9fbfe6', '#e9dcc8', '#ffffff', '#eef3f9'], seed: 11 },
     glass: { blur: 24, tint: 0.5, opacity: 0.6 },
   },
   schemaVersion: SCHEMA_VERSION,

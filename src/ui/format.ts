@@ -39,16 +39,36 @@ export interface BgPreset {
   dark?: boolean;
 }
 
+/**
+ * 每个预设只有 1～2 种主色：colors = [主色, 辅色, 光, 底色]。
+ * 浅色背景上方保持明亮（深色文字好读），深色背景整体压暗（白色文字好读）。
+ */
 export const BG_PRESETS: BgPreset[] = [
-  { name: '晨雾', value: { kind: 'gradient', stops: ['#e3ecf7', '#f8f4ef'], angle: 160 } },
-  { name: '海盐', value: { kind: 'mesh', colors: ['#a8d8ff', '#d7f0ff', '#c9c4ff', '#f6f9ff'], seed: 1 } },
-  { name: '蜜桃', value: { kind: 'mesh', colors: ['#ffd1c1', '#ffe9d6', '#f9c6e0', '#fff6ef'], seed: 2 } },
-  { name: '抹茶', value: { kind: 'mesh', colors: ['#c8ecd0', '#eaf7e4', '#bfe3e8', '#f7fbf3'], seed: 3 } },
-  { name: '暮光', value: { kind: 'mesh', colors: ['#5b6cff', '#c86bfa', '#ff8fa3', '#2b2d6e'], seed: 4 }, dark: true },
-  { name: '深海', value: { kind: 'mesh', colors: ['#0b3d91', '#1b6ca8', '#0a1931', '#3aa0c8'], seed: 5 }, dark: true },
-  { name: '石墨', value: { kind: 'gradient', stops: ['#2c2c30', '#121214'], angle: 160 }, dark: true },
+  { name: '晨雾', value: { kind: 'mesh', colors: ['#9fbfe6', '#e9dcc8', '#ffffff', '#eef3f9'], seed: 11 } },
+  { name: '水面', value: { kind: 'mesh', colors: ['#3d8fd6', '#8fd0f2', '#ffffff', '#e4f1fa'], seed: 12 } },
+  { name: '云朵', value: { kind: 'mesh', colors: ['#8ea6e8', '#dfe6fb', '#ffffff', '#eaf0fb'], seed: 13 } },
+  { name: '沙丘', value: { kind: 'mesh', colors: ['#d9965e', '#f3cfa6', '#fff6ea', '#fbefe2'], seed: 14 } },
+  { name: '抹茶', value: { kind: 'mesh', colors: ['#6fb57f', '#cfe8c2', '#ffffff', '#eff7ea'], seed: 15 } },
+  { name: '暮光', value: { kind: 'mesh', colors: ['#5a4fcf', '#e7799a', '#ffb4c2', '#1d1a40'], seed: 16 }, dark: true },
+  { name: '深海', value: { kind: 'mesh', colors: ['#0d4d8f', '#22a0c8', '#5cc8e8', '#061a33'], seed: 17 }, dark: true },
+  { name: '石墨', value: { kind: 'mesh', colors: ['#3b3d45', '#6b6f7c', '#9aa0b0', '#151619'], seed: 18 }, dark: true },
   { name: '纸白', value: { kind: 'solid', color: '#f2f2f7' } },
 ];
+
+/** 从背景取出主色 / 辅色 / 光的颜色，给背景里的大块形状用 */
+export function bgPalette(bg: AppearanceSettings['background']): { a: string; b: string; glow: string; dark: boolean } {
+  const dark = isDarkBg(bg);
+  switch (bg.kind) {
+    case 'mesh':
+      return { a: bg.colors[0], b: bg.colors[1] ?? bg.colors[0], glow: bg.colors[2] ?? '#ffffff', dark };
+    case 'gradient':
+      return { a: bg.stops[0], b: bg.stops[bg.stops.length - 1], glow: '#ffffff', dark };
+    case 'solid':
+      return { a: bg.color, b: bg.color, glow: '#ffffff', dark };
+    default:
+      return { a: '#888888', b: '#aaaaaa', glow: '#ffffff', dark };
+  }
+}
 
 /** 网格渐变：几团柔和的径向光斑叠在一起，位置由 seed 决定 */
 export function backgroundCss(bg: AppearanceSettings['background'], depth: number): string {
@@ -59,6 +79,11 @@ export function backgroundCss(bg: AppearanceSettings['background'], depth: numbe
     case 'gradient':
       return `${shade}linear-gradient(${bg.angle}deg, ${bg.stops.join(', ')})`;
     case 'mesh': {
+      if (bg.seed >= 10) {
+        // 新预设：底色 + 上方一片柔光（大块形状由 Backdrop 的 SVG 画）
+        const [a, , glow, base] = bg.colors;
+        return `${shade}radial-gradient(120% 70% at 30% 0%, ${glow}cc 0%, transparent 60%), linear-gradient(180deg, ${base} 0%, color-mix(in srgb, ${base} 70%, ${a}) 100%)`;
+      }
       const spots = [
         [12, 18], [88, 12], [78, 88], [18, 82], [50, 50],
       ];

@@ -108,7 +108,8 @@ export function Glass({
   const bz = bezel ?? (small ? (size?.h ?? 40) * 0.45 : 30);
   const k = strength ?? (small ? 28 : 48);
   const map = useMemo(() => (refraction && size ? displacementMap(size.w, size.h, r, bz) : ''), [refraction, size, r, bz]);
-  const stdDev = (blur * (blurScale ?? 0.22)).toFixed(1);
+  // 1 模糊：折射前先把背景柔化（配方里的 ~28px 是 CSS 半径，SVG 的标准差取一半左右）
+  const stdDev = (blur * (blurScale ?? 0.5)).toFixed(1);
 
   const Tag = as as 'div';
   const merged: CSSProperties = {
@@ -154,8 +155,6 @@ export function Glass({
           </filter>
         </svg>
       )}
-      {/* 没有折射滤镜（iPhone 上的 Safari）时：边缘一圈更模糊、更亮的“厚玻璃”带，模拟光在边缘被弯折 */}
-      {!map && variant === 'clear' && <span className="lg-edge" aria-hidden />}
       {children}
     </Tag>
   );

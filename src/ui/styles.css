@@ -70,104 +70,66 @@ html { -webkit-text-size-adjust: 100%; }
   overflow: hidden;
   transition: background 0.8s ease;
 }
-.backdrop .blob {
-  position: absolute;
-  width: 60vmax;
-  height: 60vmax;
-  border-radius: 50%;
-  filter: blur(60px);
-  opacity: 0.5;
-  mix-blend-mode: soft-light;
-}
-/* 背景保持静止：背景一动，所有毛玻璃都要每帧重算，手机上会明显卡顿 */
-.backdrop .b1 { background: radial-gradient(circle, #fff 0%, transparent 65%); top: -20vmax; left: -10vmax; }
-.backdrop .b2 { background: radial-gradient(circle, #7ab8ff 0%, transparent 65%); bottom: -25vmax; right: -15vmax; }
-.backdrop .flow { position: absolute; inset: -5%; width: 110%; height: 110%; }
-.backdrop .flow path { stroke: var(--flow); }
-.backdrop .flow path:nth-child(3n) { stroke: var(--flow-2); }
+.backdrop .scene { position: absolute; inset: 0; width: 100%; height: 100%; }
 .backdrop .depth { position: absolute; inset: 0; transition: background 0.4s; }
 
 /* ============================================================
- * 液态玻璃
+ * 液态玻璃（五步）
+ *   1 模糊：背景细节柔化（约 28px）
+ *   2 增色：饱和度拉高，玻璃自带背景的颜色，不发灰
+ *   3 叠白：约 10% 的白，增加通透层次
+ *   4 亮边：1px 亮边，带出厚度
+ *   5 折射：边缘用 SVG 位移弯折背景（Chrome / Edge；iPhone 的 WebKit 不支持，只做 1～4 步）
  * ============================================================ */
+:root { --glass-white: 0.1; --glass-edge: 0.55; }
+:root[data-scheme='dark'] { --glass-white: 0.07; --glass-edge: 0.28; }
+
 .lg {
   position: relative;
   isolation: isolate;
-  /* 很薄的一层着色：玻璃的存在感主要靠边缘高光和阴影，而不是“糊一层白” */
+  /* 3 叠白：大卡片稍多一点（随“玻璃透明度”微调），保证上面的文字好读 */
   background:
-    linear-gradient(180deg, rgba(var(--rim), 0.1), rgba(var(--rim), 0) 40%),
-    rgba(var(--glass-tint), calc(var(--glass-opacity) * 0.3));
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 45%),
+    rgba(255, 255, 255, calc(var(--glass-white) + var(--glass-opacity) * 0.08));
   box-shadow:
     var(--shadow),
-    inset 0 1px 0 rgba(var(--rim), 0.7),
-    inset 0 -1px 0 rgba(var(--rim), 0.14),
-    inset 0 0 0 0.5px rgba(var(--rim), 0.42),
-    inset 0 0 24px rgba(var(--rim), 0.06);
+    inset 0 1px 0 rgba(255, 255, 255, calc(var(--glass-edge) + 0.15));
   transition:
     transform 0.55s var(--spring),
     box-shadow 0.35s ease,
     background 0.35s ease;
 }
 .lg.lg-clear {
-  background: linear-gradient(180deg, rgba(var(--rim), 0.16), rgba(var(--rim), 0.02)), rgba(var(--glass-tint), calc(var(--glass-opacity) * 0.14));
-  box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(var(--rim), 0.8), inset 0 -1px 0 rgba(var(--rim), 0.2), inset 0 0 0 0.5px rgba(var(--rim), 0.5);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0) 50%),
+    rgba(255, 255, 255, var(--glass-white));
+  box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, calc(var(--glass-edge) + 0.2));
 }
-/* 通用毛玻璃（所有浏览器）：模糊不必大，饱和度和亮度拉起来才“透” */
+/* 1 模糊 + 2 增色（所有浏览器）；Chrome 的小控件另有 SVG 折射滤镜，见 Glass.tsx */
 .lg-fallback {
-  backdrop-filter: blur(calc(var(--glass-blur) * 0.7)) saturate(200%) brightness(1.05);
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.7)) saturate(200%) brightness(1.05);
+  backdrop-filter: blur(calc(var(--glass-blur) + 4px)) saturate(180%);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) + 4px)) saturate(180%);
 }
 .lg-fallback.lg-clear {
-  backdrop-filter: blur(calc(var(--glass-blur) * 0.4)) saturate(220%) brightness(1.08);
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.4)) saturate(220%) brightness(1.08);
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.85)) saturate(190%) brightness(1.04);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.85)) saturate(190%) brightness(1.04);
 }
 .lg-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
 
-/*
- * iPhone（WebKit 不支持折射滤镜）上的“厚玻璃”：
- * 中间几乎不模糊，看得清背后；边缘一圈更模糊、更亮、更饱和，像光在弧面边缘被弯折；
- * 再加上下两道内阴影，做出弧面的体积感。
- */
-.lg-fallback.lg-clear {
-  backdrop-filter: blur(calc(var(--glass-blur) * 0.2)) saturate(190%) brightness(1.06);
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.2)) saturate(190%) brightness(1.06);
-  box-shadow:
-    var(--shadow-sm),
-    inset 0 1px 0 rgba(var(--rim), 0.85),
-    inset 0 -1px 0 rgba(var(--rim), 0.25),
-    inset 0 0 0 0.5px rgba(var(--rim), 0.5),
-    inset 0 10px 14px -12px rgba(var(--rim), 0.55),
-    inset 0 -10px 16px -12px rgba(0, 0, 0, 0.22);
-}
-.lg-edge {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  padding: clamp(4px, 14%, 7px);
-  pointer-events: none;
-  backdrop-filter: blur(5px) saturate(240%) brightness(1.2) contrast(1.05);
-  -webkit-backdrop-filter: blur(5px) saturate(240%) brightness(1.2) contrast(1.05);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-}
-
-/* 边缘高光：左上、右下两道反光，中间渐隐 */
+/* 4 亮边：一整圈 1px，左上最亮、右下次之，侧面淡一些，像光打在玻璃厚度上 */
 .lg::before {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 1.2px;
+  padding: 1px;
   background: linear-gradient(
     135deg,
-    rgba(var(--rim), 0.95) 0%,
-    rgba(var(--rim), 0.25) 18%,
-    rgba(var(--rim), 0) 42%,
-    rgba(var(--rim), 0) 62%,
-    rgba(var(--rim), 0.22) 84%,
-    rgba(var(--rim), 0.7) 100%
+    rgba(255, 255, 255, calc(var(--glass-edge) + 0.4)) 0%,
+    rgba(255, 255, 255, var(--glass-edge)) 30%,
+    rgba(255, 255, 255, calc(var(--glass-edge) * 0.45)) 55%,
+    rgba(255, 255, 255, calc(var(--glass-edge) * 0.8)) 85%,
+    rgba(255, 255, 255, calc(var(--glass-edge) + 0.2)) 100%
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
@@ -175,7 +137,6 @@ html { -webkit-text-size-adjust: 100%; }
   pointer-events: none;
   z-index: 2;
 }
-:root[data-scheme='dark'] .lg::before { opacity: 0.55; }
 
 /* 跟随指针的光泽 */
 .lg::after {
@@ -344,7 +305,7 @@ html { -webkit-text-size-adjust: 100%; }
   color: var(--accent);
 }
 /* 水滴本身把底下原来的标签再糊一点，让放大的那份更清楚 */
-.tabs .seg-drop.lg-fallback { backdrop-filter: blur(3px) saturate(200%) brightness(1.08); -webkit-backdrop-filter: blur(3px) saturate(200%) brightness(1.08); }
+.tabs .seg-drop.lg-fallback { backdrop-filter: blur(7px) saturate(200%) brightness(1.08); -webkit-backdrop-filter: blur(7px) saturate(200%) brightness(1.08); }
 @keyframes squish {
   0% { scale: 1 1; }
   35% { scale: 1.22 0.82; }

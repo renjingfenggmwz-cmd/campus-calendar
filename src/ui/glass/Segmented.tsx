@@ -209,7 +209,7 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
           className={`seg-drop${moving ? ' moving' : ''}`}
           radius="pill"
           variant="clear"
-          blurScale={0}
+          blurScale={draggable ? 0.3 : 0} // 有放大镜时把底下原来的标签糊掉，避免重影
           bezel={11}
           strength={16}
           aria-hidden

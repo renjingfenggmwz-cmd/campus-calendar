@@ -64,7 +64,7 @@ export function AppearanceSheet({ value, onChange, onClose }: Props) {
             <input type="color" value={solid} onChange={(e) => set({ background: { kind: 'solid', color: e.target.value } })} />
           </label>
           <label className="row">
-            流动纹理
+            柔和形状（水面 / 云 / 沙丘）
             <input type="checkbox" checked={(value.pattern ?? 'flow') === 'flow'} onChange={(e) => set({ pattern: e.target.checked ? 'flow' : 'none' })} style={{ width: 20, height: 20, accentColor: 'var(--accent)' }} />
           </label>
           <label className="row">
