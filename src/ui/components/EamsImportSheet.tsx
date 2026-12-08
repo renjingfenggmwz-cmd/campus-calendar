@@ -31,7 +31,16 @@ export function EamsImportSheet({ app, onImported, onClose }: Props) {
     e.target.value = '';
     if (!file) return;
     try {
-      const text = await file.text();
+      const buf = await file.arrayBuffer();
+      let text = new TextDecoder('utf-8').decode(buf);
+      // 兼容少数以 GBK/GB18030 保存的教务网页
+      if (text.includes('\uFFFD')) {
+        try {
+          text = new TextDecoder('gb18030').decode(buf);
+        } catch {
+          /* 环境不支持 gb18030 时保留 UTF-8 结果 */
+        }
+      }
       setRaw(text);
       setFileName(file.name);
       setStatus({ kind: 'idle' });
@@ -130,18 +139,36 @@ export function EamsImportSheet({ app, onImported, onClose }: Props) {
                 )}
 
                 <div className="eams-preview-list">
-                  {parsed.activities.slice(0, 4).map((a, i) => (
+                  {parsed.activities.slice(0, 6).map((a, i) => (
                     <div key={`a-${i}`} className="hint">
                       · {a.courseName}（{WEEKDAY[a.weekday]} {a.startTime}–{a.endTime}{a.room ? ` · ${a.room}` : ''}）
                     </div>
                   ))}
-                  {parsed.activities.length > 4 && <div className="hint">… 其余 {parsed.activities.length - 4} 个课程时段</div>}
-                  {parsed.exams.slice(0, 4).map((ex, i) => (
+                  {parsed.activities.length > 6 && (
+                    <details className="hint">
+                      <summary>展开其余 {parsed.activities.length - 6} 个课程时段</summary>
+                      {parsed.activities.slice(6).map((a, i) => (
+                        <div key={`am-${i}`} style={{ marginTop: 2 }}>
+                          · {a.courseName}（{WEEKDAY[a.weekday]} {a.startTime}–{a.endTime}{a.room ? ` · ${a.room}` : ''}）
+                        </div>
+                      ))}
+                    </details>
+                  )}
+                  {parsed.exams.slice(0, 6).map((ex, i) => (
                     <div key={`e-${i}`} className="hint">
                       · [考试] {ex.courseName}（{ex.date} {ex.startTime}–{ex.endTime}{ex.room ? ` · ${ex.room}` : ''}）
                     </div>
                   ))}
-                  {parsed.exams.length > 4 && <div className="hint">… 其余 {parsed.exams.length - 4} 场考试</div>}
+                  {parsed.exams.length > 6 && (
+                    <details className="hint">
+                      <summary>展开其余 {parsed.exams.length - 6} 场考试</summary>
+                      {parsed.exams.slice(6).map((ex, i) => (
+                        <div key={`em-${i}`} style={{ marginTop: 2 }}>
+                          · [考试] {ex.courseName}（{ex.date} {ex.startTime}–{ex.endTime}{ex.room ? ` · ${ex.room}` : ''}）
+                        </div>
+                      ))}
+                    </details>
+                  )}
                 </div>
 
                 {(parsed.inferredWeek1Monday || parsed.periods || parsed.activities.length > 0) && (
@@ -159,7 +186,7 @@ export function EamsImportSheet({ app, onImported, onClose }: Props) {
               </>
             ) : (
               <div className="hint err" style={{ marginTop: 0 }}>
-                未识别到树维教务课表或考试表格。请确认复制了「个人课表」下方的课程列表，或「考试安排」表格内容。
+                {parsed.hint ?? '未识别到树维教务课表或考试表格。请确认复制了「个人课表」下方的课程列表，或「考试安排」表格内容。'}
               </div>
             )}
           </div>

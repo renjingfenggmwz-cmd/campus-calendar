@@ -102,6 +102,81 @@ describe('树维教务 HTML 与复制文本解析', () => {
     expect(res.skippedExams).toHaveLength(1);
     expect(res.inferredWeek1Monday).toBe('2026-08-31');
   });
+
+  it('精准解析真实树维教务多层嵌套 <table>（外层 indexpanel 包裹两行节次网格 + 无 <br> 课程摘要表 + 嵌套考试表）', () => {
+    const nestedHtml = `
+      <table class="indexpanel">
+        <tr><td>
+          <table class="gridtable">
+            <tr><th rowspan="2">星期节次</th><th>第一节</th><th>第二节</th><th>第三节</th><th>第四节</th><th>第五节</th><th>第六节</th></tr>
+            <tr><th>8:00-8:45</th><th>8:55-9:40</th><th>10:05-10:50</th><th>11:00-11:45</th><th>11:55-12:40</th><th>13:20-14:05</th></tr>
+            <tr><th>星期一</th><td id="TD0_0"></td></tr>
+          </table>
+          说明：课表中显示本学期全部课程
+          <table id="grid12042826911" class="gridtable">
+            <tr><th>序号</th><th>课程代码</th><th>课程名称</th><th>课程类别</th><th>学分</th><th>课程序号</th><th>教师</th><th>授课语言</th><th>修读类别</th><th>是否挂牌</th><th>起始周</th><th>开课日期</th><th>上课安排</th><th>校区</th><th>备注</th></tr>
+            <tr class="griddata-even">
+              <td>1</td><td>100693</td><td><a href="#">示例数分</a></td><td>学科共同课</td><td>6</td><td><a href="#">0412</a></td><td>教师甲</td><td>中文</td><td></td><td></td><td>3</td><td></td>
+              <td>\t\t教师甲 星期二 10:05-12:40 [3-18] 国定路梯四 教师甲 星期五 10:05-12:40 [3-18] 国定路梯四 \n</td>
+              <td>国定路校区</td><td></td>
+            </tr>
+            <tr class="griddata-odd">
+              <td>2</td><td>103486</td><td><a href="#">示例军事</a></td><td>通识课</td><td>2</td><td><a href="#">0381</a></td><td>教师乙</td><td>中文</td><td></td><td></td><td>3</td><td></td>
+              <td>\t\t教师乙 星期二 18:00-19:40 [4] 单[7-11] [18] 国定路梯三 教师乙 星期二 18:00-19:40 [3] [5-6] 双[8-10] [12-17] 在线教学（直播/慕课） \n</td>
+              <td>其他校区</td><td></td>
+            </tr>
+          </table>
+        </td></tr>
+      </table>
+      <table>
+        <tr><td>
+          <div id="examTableFrame" class="ajax_container">
+            <table class="formTable">
+              <tr><td></td><td>课程序号</td><td>课程名称</td><td>排考组</td><td>考试日期</td><td>考试安排</td><td>考试地点</td><td>考试情况</td><td>其它说明</td></tr>
+              <tr class="brightStyle"><td><input type="radio"></td><td>0412</td><td>示例数分</td><td>期末考</td><td>2027-01-04</td><td>2027-01-04 14:00-16:00 第19周 星期一</td><td>三教404</td><td>正常</td><td>无</td></tr>
+              <tr class="grayStyle"><td><input type="radio"></td><td>0381</td><td>示例军事</td><td>期末考</td><td>2027-01-04</td><td>2027-01-04 18:30-20:00 第19周 星期一</td><td></td><td>正常</td><td>无</td></tr>
+              <tr class="grayStyle"><td></td><td>1006</td><td>示例网球</td><td>随堂考</td><td colspan="3">[考试情况尚未发布]</td><td></td><td>无</td></tr>
+              <tr><td colspan="9">重要通知：请提前入场</td></tr>
+            </table>
+          </div>
+        </td></tr>
+      </table>
+    `;
+
+    const res = parseEamsInput(nestedHtml);
+    expect(res.periods).toHaveLength(6);
+    expect(res.periods?.[2]).toEqual({ period: 3, start: '10:05', end: '10:50' });
+    expect(res.courseCount).toBe(2);
+    expect(res.activities).toHaveLength(4);
+    expect(res.activities.map((a) => [a.courseName, a.weekday, a.room])).toEqual([
+      ['示例数分', 2, '国定路梯四'],
+      ['示例数分', 5, '国定路梯四'],
+      ['示例军事', 2, '国定路梯三'],
+      ['示例军事', 2, '在线教学（直播/慕课）'],
+    ]);
+    expect(res.exams).toHaveLength(2);
+    expect(res.exams[0]).toMatchObject({ courseName: '示例数分', date: '2027-01-04', room: '三教404' });
+    expect(res.exams[1]).toMatchObject({ courseName: '示例军事', date: '2027-01-04', room: undefined });
+    expect(res.skippedExams).toHaveLength(1);
+    expect(res.inferredWeek1Monday).toBe('2026-08-31');
+  });
+
+  it('仅有网格单元格 TD*_0 时兜底解析，且识别空白 AJAX 壳页给出清晰提示', () => {
+    const gridOnly = `
+      <table class="gridtable">
+        <tr><td id="TD24_0" colspan="2" title="教师乙 示例军事(0381);(3 5-6 双8-10 12-17,在线教学);(4 单7-11 18,梯三)"></td></tr>
+      </table>
+    `;
+    const r1 = parseEamsInput(gridOnly);
+    expect(r1.activities).toHaveLength(2);
+    expect(r1.activities[0]).toMatchObject({ courseName: '示例军事', weekday: 2, startTime: '18:00', endTime: '19:40', room: '在线教学' });
+    expect(r1.activities[1]).toMatchObject({ courseName: '示例军事', weekday: 2, weeks: [4, 7, 9, 11, 18], room: '梯三' });
+
+    const emptyShell = `<table class="indexpanel"><tr><td><div id="contentDiv" class="ajax_container"></div></td></tr></table>`;
+    const r2 = parseEamsInput(emptyShell);
+    expect(r2.activities).toHaveLength(0);
+    expect(r2.hint).toContain('网页，全部');
+  });
 });
 
 describe('树维教务服务层幂等导入', () => {

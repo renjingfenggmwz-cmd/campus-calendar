@@ -62,6 +62,8 @@ export interface EamsParseResult {
   periods?: PeriodSlot[];
   inferredWeek1Monday?: LocalDate;
   maxWeek: number;
+  /** 提示信息（例如检测到“仅 HTML”保存的空 AJAX 壳页） */
+  hint?: string;
 }
 
 const WEEKDAY_MAP: Record<string, Weekday> = {
@@ -145,10 +147,15 @@ export function parseEamsInput(raw: string): EamsParseResult {
   let periods: PeriodSlot[] | undefined;
 
   if (isHtml) {
-    const htmlPeriods = parsePeriodsFromHtml(raw);
+    const tables = extractHtmlTables(raw);
+    const htmlPeriods = parsePeriodsFromTables(tables);
     if (htmlPeriods.length >= 6) periods = htmlPeriods;
-    activities.push(...parseCoursesFromHtml(raw));
-    const ex = parseExamsFromHtml(raw);
+    activities.push(...parseCoursesFromTables(tables));
+    // 若摘要表缺失（如只保存了课表网格），兜底从 TD*_0 网格单元格解析
+    if (activities.length === 0) {
+      activities.push(...parseGridCellsFromTables(tables, periods ?? SUFE_PERIODS));
+    }
+    const ex = parseExamsFromTables(tables);
     exams.push(...ex.exams);
     skippedExams.push(...ex.skipped);
   }
@@ -184,6 +191,12 @@ export function parseEamsInput(raw: string): EamsParseResult {
     if (e.week && e.week > maxWeek) maxWeek = e.week;
   }
 
+  const isEmptyAjaxShell =
+    isHtml &&
+    dedupedActivities.length === 0 &&
+    dedupedExams.length === 0 &&
+    /id=["'](?:contentDiv|examTableFrame)["'][^>]*class=["'][^"']*ajax_container/i.test(raw);
+
   return {
     activities: dedupedActivities,
     courseCount: courseNames.size,
@@ -192,6 +205,9 @@ export function parseEamsInput(raw: string): EamsParseResult {
     periods,
     inferredWeek1Monday,
     maxWeek,
+    hint: isEmptyAjaxShell
+      ? '这个 HTML 文件是教务系统的空白框架（浏览器选“仅 HTML”保存时不含异步加载的课表）。请改选“网页，全部（Webpage, Complete）”保存，或直接在教务页面 Cmd/Ctrl + A 全选复制粘贴。'
+      : undefined,
   };
 }
 
@@ -265,7 +281,9 @@ export function parseScheduleText(
 function stripTrailingTeacher(tail: string, teacher?: string): string {
   const s = tail.trim();
   if (teacher) {
-    for (const t of teacher.split(/[,，、\s]+/).filter(Boolean)) {
+    const full = teacher.trim();
+    if (full && s.endsWith(` ${full}`)) return s.slice(0, -full.length).trim();
+    for (const t of full.split(/[,，、\s]+/).filter(Boolean)) {
       if (s.endsWith(` ${t}`)) return s.slice(0, -t.length).trim();
     }
   }
@@ -302,36 +320,126 @@ function splitWeeksAndRoom(tail: string): { weeks: number[]; room: string } {
 }
 
 /* ============================================================
- * HTML 解析（不依赖 DOMParser）
+ * 嵌套感知 HTML 表格解析（栈式状态机，不依赖 DOMParser）
+ * 树维教务页面存在外层 <table class="indexpanel"> 包裹内层课表/考试表的情况，
+ * 栈式解析保证每个表格只收集自己的直属 <tr> 与 <td>/<th>，绝不会串行或丢表。
  * ============================================================ */
 
-function parseTables(html: string): string[][][] {
-  const tables: string[][][] = [];
-  const tableRe = /<table\b[^>]*>([\s\S]*?)<\/table>/gi;
-  for (const tm of html.matchAll(tableRe)) {
-    const rows: string[][] = [];
-    for (const rm of tm[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
-      const cells: string[] = [];
-      for (const cm of rm[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)) {
-        cells.push(cleanCell(cm[1]));
+interface HtmlCell {
+  text: string;
+  id?: string;
+  title?: string;
+  colspan: number;
+}
+
+type HtmlTable = HtmlCell[][];
+
+function extractHtmlTables(rawHtml: string): HtmlTable[] {
+  const html = rawHtml
+    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+    .replace(/<style\b[\s\S]*?<\/style>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '');
+
+  const completed: HtmlTable[] = [];
+  const stack: {
+    rows: HtmlCell[][];
+    curRow: HtmlCell[] | null;
+    curCell: { attrs: string; start: number } | null;
+    nestedDepthInCell: number;
+  }[] = [];
+
+  const tokenRe = /<(\/?)(table|tr|td|th)\b([^>]*)>/gi;
+  for (const m of html.matchAll(tokenRe)) {
+    const isClose = m[1] === '/';
+    const tag = m[2].toLowerCase();
+    const attrs = m[3] ?? '';
+    const idx = m.index ?? 0;
+    const end = idx + m[0].length;
+
+    if (tag === 'table') {
+      if (!isClose) {
+        if (stack.length > 0 && stack[stack.length - 1].curCell) {
+          stack[stack.length - 1].nestedDepthInCell++;
+        }
+        stack.push({ rows: [], curRow: null, curCell: null, nestedDepthInCell: 0 });
+      } else if (stack.length > 0) {
+        const done = stack.pop()!;
+        if (done.curRow?.length) done.rows.push(done.curRow);
+        if (done.rows.length) completed.push(done.rows);
+        if (stack.length > 0 && stack[stack.length - 1].curCell && stack[stack.length - 1].nestedDepthInCell > 0) {
+          stack[stack.length - 1].nestedDepthInCell--;
+        }
       }
-      if (cells.length) rows.push(cells);
+      continue;
     }
-    if (rows.length) tables.push(rows);
+
+    const top = stack[stack.length - 1];
+    if (!top) continue;
+
+    if (tag === 'tr') {
+      if (!isClose) {
+        if (top.curRow?.length) top.rows.push(top.curRow);
+        top.curRow = [];
+        top.curCell = null;
+      } else {
+        if (top.curCell && top.curRow) {
+          top.curRow.push(buildCell(top.curCell.attrs, html.slice(top.curCell.start, idx)));
+          top.curCell = null;
+        }
+        if (top.curRow?.length) top.rows.push(top.curRow);
+        top.curRow = null;
+      }
+      continue;
+    }
+
+    // td / th
+    if (!isClose) {
+      if (!top.curRow) top.curRow = [];
+      // 容错：未闭合的上一个单元格直接收尾
+      if (top.curCell) {
+        top.curRow.push(buildCell(top.curCell.attrs, html.slice(top.curCell.start, idx)));
+      }
+      top.curCell = { attrs, start: end };
+    } else if (top.curCell && top.curRow) {
+      // 如果单元格内曾嵌套过子 table，把子 table 内容剥离后只留直属文本
+      const inner = html.slice(top.curCell.start, idx).replace(/<table\b[\s\S]*?<\/table>/gi, '');
+      top.curRow.push(buildCell(top.curCell.attrs, inner));
+      top.curCell = null;
+    }
   }
-  return tables;
+
+  return completed;
+}
+
+function attrOf(attrs: string, name: string): string | undefined {
+  const re = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i');
+  const m = attrs.match(re);
+  if (!m) return undefined;
+  return decodeEntities(m[1] ?? m[2] ?? m[3] ?? '').trim();
+}
+
+function buildCell(attrs: string, innerHtml: string): HtmlCell {
+  const cs = Number(attrOf(attrs, 'colspan'));
+  return {
+    text: cleanCell(innerHtml),
+    id: attrOf(attrs, 'id'),
+    title: attrOf(attrs, 'title'),
+    colspan: Number.isFinite(cs) && cs > 1 ? cs : 1,
+  };
 }
 
 function cleanCell(html: string): string {
+  // HTML 源码里的普通换行是空格，只有 <br>/块级闭合才是真换行
   return decodeEntities(
     html
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/(?:p|div|li)>/gi, '\n')
+      .replace(/<br\s*\/?>/gi, '\u0000')
+      .replace(/<\/(?:p|div|li)>/gi, '\u0000')
       .replace(/<[^>]+>/g, ''),
   )
     .replace(/\u00a0/g, ' ')
-    .split('\n')
-    .map((l) => l.replace(/[ \t]+/g, ' ').trim())
+    .replace(/[\r\n\t ]+/g, ' ')
+    .split('\u0000')
+    .map((l) => l.trim())
     .filter(Boolean)
     .join('\n');
 }
@@ -349,8 +457,8 @@ function decodeEntities(s: string): string {
 function htmlToPlainText(html: string): string {
   return decodeEntities(
     html
-      .replace(/<script[\s\S]*?<\/script>/gi, '')
-      .replace(/<style[\s\S]*?<\/style>/gi, '')
+      .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+      .replace(/<style\b[\s\S]*?<\/style>/gi, '')
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/<\/(?:tr|p|div|li)>/gi, '\n')
       .replace(/<\/t[dh]>/gi, '\t')
@@ -358,16 +466,57 @@ function htmlToPlainText(html: string): string {
   ).replace(/\u00a0/g, ' ');
 }
 
-function parsePeriodsFromHtml(html: string): PeriodSlot[] {
-  return parsePeriodsFromText(htmlToPlainText(html));
+const CN_PERIODS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五', '十六'];
+
+function parsePeriodNumber(label: string): number | undefined {
+  const m = label.match(/(?:第)?(十六|十五|十四|十三|十二|十一|十|一|二|三|四|五|六|七|八|九|\d{1,2})节/);
+  if (!m) return undefined;
+  const idx = /^\d+$/.test(m[1]) ? Number(m[1]) : CN_PERIODS.indexOf(m[1]) + 1;
+  return idx >= 1 && idx <= 20 ? idx : undefined;
+}
+
+/** 从树维两行表头网格（第 0 行：第一节..十四节，第 1 行：8:00-8:45..20:45-21:30）或单单元格提取作息表 */
+function parsePeriodsFromTables(tables: HtmlTable[]): PeriodSlot[] {
+  for (const rows of tables) {
+    // 形式 A：两行表头（上财 eams 网格标准形态）
+    for (let r = 0; r < Math.min(rows.length - 1, 3); r++) {
+      const labels = rows[r].map((c) => parsePeriodNumber(c.text)).filter((n): n is number => n !== undefined);
+      const times = rows[r + 1]
+        .map((c) => c.text.match(/(\d{1,2}:\d{2})\s*[-–~]\s*(\d{1,2}:\d{2})/))
+        .filter((m): m is RegExpMatchArray => !!m);
+      if (labels.length >= 6 && labels.length === times.length) {
+        const slots: PeriodSlot[] = [];
+        for (let i = 0; i < labels.length; i++) {
+          const start = normTime(times[i][1]);
+          const end = normTime(times[i][2]);
+          if (start < end) slots.push({ period: labels[i], start, end });
+        }
+        if (slots.length >= 6) return slots.sort((a, b) => a.period - b.period);
+      }
+    }
+    // 形式 B：节次和时间在同一单元格（部分学校竖排课表）
+    const map = new Map<number, PeriodSlot>();
+    for (const row of rows) {
+      for (const cell of row) {
+        const p = parsePeriodNumber(cell.text);
+        const tm = cell.text.match(/(\d{1,2}:\d{2})\s*[-–~]\s*(\d{1,2}:\d{2})/);
+        if (p && tm && !map.has(p)) {
+          const start = normTime(tm[1]);
+          const end = normTime(tm[2]);
+          if (start < end) map.set(p, { period: p, start, end });
+        }
+      }
+    }
+    if (map.size >= 6) return [...map.values()].sort((a, b) => a.period - b.period);
+  }
+  return [];
 }
 
 function parsePeriodsFromText(text: string): PeriodSlot[] {
-  const cn = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五', '十六'];
   const map = new Map<number, PeriodSlot>();
   const re = /(?:第)?(十六|十五|十四|十三|十二|十一|十|一|二|三|四|五|六|七|八|九|\d{1,2})节[\s\S]{0,12}?(\d{1,2}:\d{2})\s*[-–~]\s*(\d{1,2}:\d{2})/g;
   for (const m of text.matchAll(re)) {
-    const idx = /^\d+$/.test(m[1]) ? Number(m[1]) : cn.indexOf(m[1]) + 1;
+    const idx = /^\d+$/.test(m[1]) ? Number(m[1]) : CN_PERIODS.indexOf(m[1]) + 1;
     if (idx < 1 || idx > 20 || map.has(idx)) continue;
     const start = normTime(m[2]);
     const end = normTime(m[3]);
@@ -376,31 +525,39 @@ function parsePeriodsFromText(text: string): PeriodSlot[] {
   return [...map.values()].sort((a, b) => a.period - b.period);
 }
 
-function parseCoursesFromHtml(html: string): EamsActivity[] {
+function findHeaderRow(rows: HtmlTable, predicate: (texts: string[]) => boolean): number {
+  for (let i = 0; i < Math.min(rows.length, 4); i++) {
+    if (predicate(rows[i].map((c) => c.text))) return i;
+  }
+  return -1;
+}
+
+function parseCoursesFromTables(tables: HtmlTable[]): EamsActivity[] {
   const out: EamsActivity[] = [];
-  for (const rows of parseTables(html)) {
-    const header = rows[0];
+  for (const rows of tables) {
+    const hdrIdx = findHeaderRow(rows, (h) => h.some((c) => c.includes('课程名称')) && h.some((c) => c.includes('上课安排') || c.includes('排课')));
+    if (hdrIdx < 0) continue;
+
+    const header = rows[hdrIdx].map((c) => c.text);
     const nameIdx = header.findIndex((c) => c.includes('课程名称'));
     const schedIdx = header.findIndex((c) => c.includes('上课安排') || c.includes('排课'));
-    if (nameIdx < 0 || schedIdx < 0) continue;
-
     const codeIdx = header.findIndex((c) => c.includes('课程代码'));
     const lessonIdx = header.findIndex((c) => c.includes('课程序号'));
     const teacherIdx = header.findIndex((c) => c === '教师' || c.includes('任课教师'));
     const campusIdx = header.findIndex((c) => c.includes('校区'));
 
-    for (let i = 1; i < rows.length; i++) {
+    for (let i = hdrIdx + 1; i < rows.length; i++) {
       const r = rows[i];
-      const courseName = r[nameIdx]?.trim();
-      const scheduleText = r[schedIdx]?.trim();
+      const courseName = r[nameIdx]?.text.trim();
+      const scheduleText = r[schedIdx]?.text.trim();
       if (!courseName || !scheduleText) continue;
       out.push(
         ...parseScheduleText(scheduleText, {
-          courseCode: codeIdx >= 0 ? r[codeIdx]?.trim() : undefined,
+          courseCode: codeIdx >= 0 ? r[codeIdx]?.text.trim() : undefined,
           courseName,
-          lessonNo: lessonIdx >= 0 ? r[lessonIdx]?.trim() : undefined,
-          teacher: teacherIdx >= 0 ? r[teacherIdx]?.trim() : undefined,
-          campus: campusIdx >= 0 ? r[campusIdx]?.trim() : undefined,
+          lessonNo: lessonIdx >= 0 ? r[lessonIdx]?.text.trim() : undefined,
+          teacher: teacherIdx >= 0 ? r[teacherIdx]?.text.trim() : undefined,
+          campus: campusIdx >= 0 ? r[campusIdx]?.text.trim() : undefined,
         }),
       );
     }
@@ -408,30 +565,89 @@ function parseCoursesFromHtml(html: string): EamsActivity[] {
   return out;
 }
 
-function parseExamsFromHtml(html: string): { exams: EamsExam[]; skipped: { courseName: string; reason: string }[] } {
+/** 兜底：若页面只包含网格（td[id^="TD"]，title="教师 课程名(课程序号);(周次,教室)"），也能完整解析 */
+function parseGridCellsFromTables(tables: HtmlTable[], periods: PeriodSlot[]): EamsActivity[] {
+  const perDay = periods.length || 14;
+  const out: EamsActivity[] = [];
+  for (const rows of tables) {
+    for (const row of rows) {
+      for (const cell of row) {
+        if (!cell.id || !/^TD(\d+)_\d+$/.test(cell.id) || !cell.title) continue;
+        const idx = Number(cell.id.match(/^TD(\d+)_/)![1]);
+        const weekday = (Math.floor(idx / perDay) + 1) as Weekday;
+        const startP = (idx % perDay) + 1;
+        const endP = startP + cell.colspan - 1;
+        const pStart = periods.find((p) => p.period === startP);
+        const pEnd = periods.find((p) => p.period === endP);
+        if (weekday < 1 || weekday > 7 || !pStart || !pEnd) continue;
+
+        // 示例 title: "教师B 军事理论(0381);(3 5-6 双8-10 12-17,在线教学（直播/慕课）);(4 单7-11 18,国定路梯三)"
+        const parts = cell.title.split(';').map((s) => s.trim()).filter(Boolean);
+        let curCourse = '';
+        let curTeacher: string | undefined;
+        let curLessonNo: string | undefined;
+
+        for (const part of parts) {
+          const sched = part.match(/^\(([^,]+),\s*(.*)\)$/);
+          if (sched && curCourse) {
+            const weeks = parseWeekExpression(sched[1]);
+            if (weeks.length > 0) {
+              out.push({
+                courseName: curCourse,
+                lessonNo: curLessonNo,
+                teacher: curTeacher,
+                weekday,
+                startTime: pStart.start,
+                endTime: pEnd.end,
+                weeks,
+                weekSpec: weeksToWeekSpec(weeks),
+                room: sched[2].trim() || undefined,
+              });
+            }
+            continue;
+          }
+          const head = part.match(/^(?:([^\s]+)\s+)?(.+?)\(([^)]+)\)$/);
+          if (head) {
+            curTeacher = head[1]?.trim() || undefined;
+            curCourse = head[2].trim();
+            curLessonNo = head[3].trim();
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function parseExamsFromTables(tables: HtmlTable[]): { exams: EamsExam[]; skipped: { courseName: string; reason: string }[] } {
   const exams: EamsExam[] = [];
   const skipped: { courseName: string; reason: string }[] = [];
-  for (const rows of parseTables(html)) {
-    const header = rows[0];
+  for (const rows of tables) {
+    const hdrIdx = findHeaderRow(rows, (h) => h.some((c) => c.includes('课程名称')) && h.some((c) => c.includes('考试日期') || c.includes('考试安排')));
+    if (hdrIdx < 0) continue;
+
+    const header = rows[hdrIdx].map((c) => c.text);
     const nameIdx = header.findIndex((c) => c.includes('课程名称'));
     const dateIdx = header.findIndex((c) => c.includes('考试日期') || c.includes('考试时间'));
     const arrIdx = header.findIndex((c) => c.includes('考试安排'));
-    if (nameIdx < 0 || (dateIdx < 0 && arrIdx < 0)) continue;
-
     const lessonIdx = header.findIndex((c) => c.includes('课程序号'));
     const groupIdx = header.findIndex((c) => c.includes('排考组') || c.includes('考试类型'));
     const roomIdx = header.findIndex((c) => c.includes('考试地点') || c.includes('考场'));
     const seatIdx = header.findIndex((c) => c.includes('座位'));
 
-    // 注意：第一列可能是单选框空列，部分未发布行省略了单选框导致列数偏少
     const hasLeadingEmpty = header[0] === '';
-    for (let i = 1; i < rows.length; i++) {
-      const r = rows[i];
-      const joined = r.join(' ');
+    for (let i = hdrIdx + 1; i < rows.length; i++) {
+      // 按 colspan 展开逻辑列，彻底消除 colspan="3" 造成的列偏移
+      const expanded: string[] = [];
+      for (const cell of rows[i]) {
+        expanded.push(cell.text);
+        for (let k = 1; k < cell.colspan; k++) expanded.push('');
+      }
+      const joined = expanded.join(' ');
       if (!joined.trim() || joined.includes('重要通知')) continue;
 
-      const offset = hasLeadingEmpty && /^\d{3,6}$/.test(r[0] ?? '') ? -1 : 0;
-      const at = (idx: number) => (idx >= 0 ? r[idx + offset]?.trim() ?? '' : '');
+      const offset = hasLeadingEmpty && /^\d{3,6}$/.test(expanded[0] ?? '') ? -1 : 0;
+      const at = (idx: number) => (idx >= 0 ? (expanded[idx + offset]?.trim() ?? '') : '');
 
       const courseName = at(nameIdx);
       if (!courseName) continue;
