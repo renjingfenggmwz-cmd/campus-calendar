@@ -68,9 +68,9 @@ html { -webkit-text-size-adjust: 100%; }
   top: 0;
   left: 0;
   right: 0;
-  /* 铺满整块屏幕（含主屏幕版视口偏短时空出来的那一条） */
-  height: calc(100vh + var(--vh-gap, 0px));
-  height: calc(100lvh + var(--vh-gap, 0px));
+  /* 铺满整块屏幕（取最大视口高度） */
+  height: 100vh;
+  height: 100lvh;
   z-index: -1;
   overflow: hidden;
   transition: background 0.8s ease;
@@ -539,7 +539,11 @@ html[data-refract='webgl'] .lg[data-gl] {
   width: min(420px, calc(100vw - 28px));
   z-index: 11;
   padding: 24px;
+  /* 只上下滚动：横向一律收住，手指左右拖也不会带着内容走 */
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
   border-radius: 34px;
   animation: sheet-in 0.65s var(--spring) both;
 }
@@ -806,7 +810,7 @@ html[data-vt='fade']::view-transition-new(main) { animation-name: vt-fade-in; }
     left: 14px;
     right: 14px;
     /* 贴近屏幕底部，只给小白条留出位置（iOS 26 原生悬浮底栏的距离） */
-    bottom: calc(max(10px, env(safe-area-inset-bottom) - 12px) - var(--vh-gap, 0px));
+    bottom: max(10px, calc(env(safe-area-inset-bottom) - 12px));
     z-index: 8;
   }
   .tabs { flex: 1; height: 64px; padding: 5px; }
@@ -869,7 +873,7 @@ html[data-vt='fade']::view-transition-new(main) { animation-name: vt-fade-in; }
   .sheet-handle { display: flex; }
   .sheet .close { top: 12px; right: 14px; }
   .input { font-size: 16px; } /* 小于 16px 时 iOS 会在聚焦时自动放大页面 */
-  .toast { bottom: calc(max(10px, env(safe-area-inset-bottom) - 12px) - var(--vh-gap, 0px) + 80px); }
+  .toast { bottom: calc(max(10px, calc(env(safe-area-inset-bottom) - 12px)) + 80px); }
   .swatches { grid-template-columns: repeat(4, 1fr); gap: 8px; }
 }
 @keyframes sheet-up { from { transform: translateY(105%); } }
@@ -914,7 +918,12 @@ html[data-vt='fade']::view-transition-new(main) { animation-name: vt-fade-in; }
 .chip-btn i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
 .chip-btn.on { color: var(--text); background: color-mix(in srgb, var(--c) 22%, transparent); box-shadow: inset 0 0 0 1.5px var(--c); }
 .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 10px; }
-.field-grid.two { grid-template-columns: 1fr 1fr; }
+.field-grid.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.field-grid > *, .field-label { min-width: 0; }
+.sheet .input { max-width: 100%; min-width: 0; }
+.sheet input[type='date'], .sheet input[type='time'] { -webkit-appearance: none; appearance: none; display: block; width: 100%; text-align: left; }
+.sheet input[type='date']::-webkit-date-and-time-value, .sheet input[type='time']::-webkit-date-and-time-value { text-align: left; }
+.sheet .chips { max-width: 100%; }
 .field-label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-2); }
 .field-label .input.field { padding: 10px 12px; }
 select.input.field { appearance: none; -webkit-appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--text-2) 50%), linear-gradient(135deg, var(--text-2) 50%, transparent 50%); background-position: calc(100% - 20px) 50%, calc(100% - 15px) 50%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 36px; }
