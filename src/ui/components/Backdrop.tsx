@@ -68,7 +68,7 @@ function useBlobUrl(svg: string) {
 
 /* ---------- iPhone / Safari：WebGL 折射 ---------- */
 
-/** 一次最多画 8 块玻璃（refract.js 的上限）：底栏水滴最先，其次底栏、顶部按钮这些常驻的，其余按面积 */
+/** 一次最多画 8 块玻璃（refract.js 的上限）：只画跟着页面滚动的卡片，按面积挑 */
 const MAX_SURFACES = 8;
 
 function useWebglRefraction(img: RefObject<HTMLImageElement | null>, canvas: RefObject<HTMLCanvasElement | null>) {
@@ -85,18 +85,19 @@ function useWebglRefraction(img: RefObject<HTMLImageElement | null>, canvas: Ref
       const vh = window.innerHeight;
       const dark = root.dataset.scheme === 'dark';
       const blurN = Number.parseFloat(getComputedStyle(root).getPropertyValue('--glass-blur-n')) || 24;
-      const found: { el: HTMLElement; r: DOMRect; pinned: boolean; area: number }[] = [];
+      const found: { el: HTMLElement; r: DOMRect; area: number }[] = [];
       document.querySelectorAll<HTMLElement>('.lg').forEach((el) => {
         if (el.closest('.pane.off')) return;
+        // 固定在屏幕上的控件（底栏、水滴、顶部按钮、弹层、提示条）不交给 WebGL：
+        // iOS 拖过头回弹时，读到的位置和它们实际显示的位置对不上，会在旁边画出一个“影子”。
+        // 它们照常用 CSS 玻璃材质。
+        if (el.closest('.tabbar, .m-actions, .toolbar, .toast, .sheet')) return;
         const r = el.getBoundingClientRect();
         if (r.width < 8 || r.height < 8 || r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) return;
-        const pinned = !!el.closest('.tabbar, .m-actions, .toolbar, .toast, .sheet');
         const area = (Math.min(r.bottom, vh) - Math.max(r.top, 0)) * (Math.min(r.right, vw) - Math.max(r.left, 0));
-        found.push({ el, r, pinned, area });
+        found.push({ el, r, area });
       });
-      // 水滴压在底栏上面：放在最前，重叠的地方画水滴自己的折射
-      const rank = (x: (typeof found)[number]) => (x.el.classList.contains('seg-drop') ? 2 : x.pinned ? 1 : 0);
-      found.sort((a, b) => rank(b) - rank(a) || b.area - a.area);
+      found.sort((a, b) => b.area - a.area);
       const chosen = found.slice(0, MAX_SURFACES);
 
       // 被 WebGL 画了背景的表面只留一层轻模糊（见 styles.css），其余照常用 CSS 玻璃
