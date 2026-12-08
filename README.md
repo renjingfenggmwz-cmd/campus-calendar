@@ -40,4 +40,4 @@ npm run build      # 打包
 
 推送到 `main` 分支后，GitHub Actions 会自动测试、打包并发布到 GitHub Pages（见 `.github/workflows/deploy.yml`）。
 
-技术栈：Vite + React + TypeScript + Dexie（IndexedDB）+ Zod。设计说明见 [DESIGN.md](DESIGN.md)。
+技术栈：Vite + React + TypeScript + Dexie（IndexedDB）+ Zod。液态玻璃的材质和折射来自 [Glasswork](https://github.com/kubai087/glasswork)（MIT，见 `src/ui/glass/glasswork/`）。设计说明见 [DESIGN.md](DESIGN.md)。

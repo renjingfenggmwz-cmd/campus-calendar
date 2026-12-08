@@ -212,9 +212,7 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
           className={`seg-drop${moving ? ' moving' : ''}`}
           radius="pill"
           variant="clear"
-          blurScale={draggable ? 0.6 : 0} // 有放大镜时把底下原来的标签糊掉，避免重影
-          bezel={11}
-          strength={16}
+          rim={14}
           aria-hidden
           // 位移用 translate 属性：浮起时的 scale 不会把位移一起放大，水滴始终在手指正下方
           style={{ width: pos.w, translate: `${pos.x}px 0`, '--lx': `${-pos.x}px`, '--lo': `${pos.w / 2}px` } as CSSProperties}

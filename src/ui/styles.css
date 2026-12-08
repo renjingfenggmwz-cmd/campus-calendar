@@ -70,88 +70,144 @@ html { -webkit-text-size-adjust: 100%; }
   overflow: hidden;
   transition: background 0.8s ease;
 }
-.backdrop .scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+.backdrop .scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Safari / iPhone：WebGL 把每块玻璃下面的背景重画成“折射后的样子” */
+.backdrop .refract-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.backdrop .refract-canvas[hidden] { display: none; }
 .backdrop .depth { position: absolute; inset: 0; transition: background 0.4s; }
 
 /* ============================================================
- * 液态玻璃（五步）
- *   1 模糊：背景细节柔化（约 28px）
- *   2 增色：饱和度拉高，玻璃自带背景的颜色，不发灰
- *   3 叠白：约 10% 的白，增加通透层次
- *   4 亮边：1px 亮边，带出厚度
- *   5 折射：边缘用 SVG 位移弯折背景（Chrome / Edge；iPhone 的 WebKit 不支持，只做 1～4 步）
+ * 液态玻璃：Glasswork（kubai087/glasswork v1.1.0，MIT）的材质
+ *
+ * 一个表面变成玻璃只靠四条声明：background（着色）、backdrop-filter
+ * （轻模糊 + 增色提亮，最后接 lens.js 的边缘折射）、box-shadow（边缘受光、
+ * 倒角、阴影）、color（文字）。两种材质：
+ *   浅色：清透玻璃 + 深色字；背景只轻轻模糊，颜色加深、提亮，玻璃从背后取色而不是发白
+ *   深色：烟色玻璃 + 浅色字；亮度 < 1 把背景压暗，而不是弄脏
+ * 小控件（clear）更薄、更清透；卡片（regular）更密、多一点模糊，保证上面的字好读。
+ * iPhone 上 Safari 不支持 backdrop-filter: url()，边缘折射改由 refract.js 用 WebGL 画（见 Backdrop.tsx）。
  * ============================================================ */
-:root { --glass-white: 0.1; --glass-edge: 0.55; }
-:root[data-scheme='dark'] { --glass-white: 0.07; --glass-edge: 0.28; }
+@property --m-tint { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --m-k { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --m-thin { syntax: '<number>'; inherits: true; initial-value: 0.06; }
+@property --m-dense { syntax: '<number>'; inherits: true; initial-value: 0.22; }
+@property --m-blur { syntax: '<number>'; inherits: true; initial-value: 2; }
+@property --m-sat { syntax: '<number>'; inherits: true; initial-value: 1.8; }
+@property --m-bri { syntax: '<number>'; inherits: true; initial-value: 1.06; }
+@property --m-con { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --m-catch { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --m-bevel { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --m-shadow { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --density { syntax: '<number>'; inherits: true; initial-value: 0.35; }
+@property --keep { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --floor { syntax: '<number>'; inherits: true; initial-value: 0; }
+
+:root {
+  --u: 1px;
+  /* 外观里的“通透度”滑块（默认 0.6）映射到着色倍数（默认 1） */
+  --l-k: calc(var(--glass-opacity) / 0.6);
+  --d-k: calc(var(--glass-opacity) / 0.6);
+}
 
 .lg {
+  /* 浅色材质 */
+  --m-tint: var(--l-tint, #ffffff);
+  --m-k: var(--l-k, 1);
+  --m-thin: var(--l-thin, 0.06);
+  --m-dense: var(--l-dense, 0.22);
+  --m-blur: var(--l-blur, 2);
+  --m-sat: var(--l-sat, 1.8);
+  --m-bri: var(--l-bri, 1.06);
+  --m-con: var(--l-con, 1);
+  --m-catch: var(--l-catch, 1);
+  --m-bevel: var(--l-bevel, 1);
+  --m-shadow: var(--l-shadow, 1);
+  --density: 0.3;
+
+  --veil-k: min(1, var(--m-k));
+  --tint-a: min(0.95, max(var(--floor), calc((var(--m-thin) + (var(--m-dense) - var(--m-thin)) * var(--density)) * var(--m-k))));
+  --filter:
+    blur(calc(var(--m-blur) * var(--u, 1px)))
+    saturate(var(--m-sat))
+    contrast(calc(1 + (var(--m-con) - 1) * var(--veil-k)))
+    brightness(calc(1 + (var(--m-bri) - 1) * var(--veil-k)))
+    saturate(var(--keep));
+
   position: relative;
   isolation: isolate;
-  /* 3 叠白：大卡片稍多一点（随“玻璃透明度”微调），保证上面的文字好读 */
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 45%),
-    rgba(255, 255, 255, calc(var(--glass-white) + var(--glass-opacity) * 0.08));
+  /* 胶囊和圆角都用正圆角：iOS 上 backdrop-filter + 超椭圆角会整块画不出来 */
+  corner-shape: round;
+  background: color-mix(in srgb, var(--m-tint) calc(var(--tint-a) * 100%), transparent);
+  -webkit-backdrop-filter: var(--filter);
+  backdrop-filter: var(--filter) var(--glass-lens,);
+  /* 边缘受光（左上亮、右下淡）+ 发丝边 + 柔和投影 + 贴着边缘的倒角，读起来是一块有厚度的玻璃 */
   box-shadow:
-    var(--shadow),
-    inset 0 1px 0 rgba(255, 255, 255, calc(var(--glass-edge) + 0.15));
+    inset calc(1.5 * var(--u)) calc(1.5 * var(--u)) var(--u) calc(-1 * var(--u)) rgb(255 255 255 / calc(1 * var(--m-catch))),
+    inset calc(-1.5 * var(--u)) calc(-1.5 * var(--u)) var(--u) calc(-1 * var(--u)) rgb(255 255 255 / calc(0.6 * var(--m-catch))),
+    inset 0 0 0 calc(0.5 * var(--u)) rgb(255 255 255 / calc(0.3 * var(--m-catch))),
+    0 0 0 calc(0.5 * var(--u)) rgb(0 0 0 / calc(0.12 * var(--m-shadow))),
+    0 calc(4 * var(--u)) calc(16 * var(--u)) rgb(0 0 0 / calc(0.1 * var(--m-shadow))),
+    inset 0 calc(6 * var(--u)) calc(8 * var(--u)) calc(-6 * var(--u)) rgb(255 255 255 / calc(0.5 * var(--veil-k) * var(--m-bevel))),
+    inset calc(4 * var(--u)) 0 calc(8 * var(--u)) calc(-6 * var(--u)) rgb(255 255 255 / calc(0.22 * var(--veil-k) * var(--m-bevel))),
+    inset calc(-4 * var(--u)) 0 calc(8 * var(--u)) calc(-6 * var(--u)) rgb(255 255 255 / calc(0.12 * var(--veil-k) * var(--m-bevel))),
+    inset 0 calc(-6 * var(--u)) calc(8 * var(--u)) calc(-6 * var(--u)) rgb(0 0 0 / calc(0.06 * var(--veil-k) * var(--m-bevel)));
   transition:
-    transform 0.55s var(--spring),
-    box-shadow 0.35s ease,
-    background 0.35s ease;
-}
-.lg.lg-clear {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0) 50%),
-    rgba(255, 255, 255, var(--glass-white));
-  box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, calc(var(--glass-edge) + 0.2));
-}
-/* 1 模糊 + 2 增色（所有浏览器）；Chrome 的小控件另有 SVG 折射滤镜，见 Glass.tsx */
-.lg-fallback {
-  backdrop-filter: blur(calc(var(--glass-blur) + 4px)) saturate(180%);
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur) + 4px)) saturate(180%);
-}
-.lg-fallback.lg-clear {
-  backdrop-filter: blur(calc(var(--glass-blur) * 0.85)) saturate(190%) brightness(1.04);
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.85)) saturate(190%) brightness(1.04);
-}
-.lg-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
-
-/* 4 亮边：一整圈 1px，左上最亮、右下次之，侧面淡一些，像光打在玻璃厚度上 */
-.lg::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, calc(var(--glass-edge) + 0.4)) 0%,
-    rgba(255, 255, 255, var(--glass-edge)) 30%,
-    rgba(255, 255, 255, calc(var(--glass-edge) * 0.45)) 55%,
-    rgba(255, 255, 255, calc(var(--glass-edge) * 0.8)) 85%,
-    rgba(255, 255, 255, calc(var(--glass-edge) + 0.2)) 100%
-  );
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  pointer-events: none;
-  z-index: 2;
+    --m-tint 620ms ease, --m-k 620ms ease, --m-thin 620ms ease, --m-dense 620ms ease,
+    --m-blur 620ms ease, --m-sat 620ms ease, --m-bri 620ms ease, --m-con 620ms ease,
+    --m-catch 620ms ease, --m-bevel 620ms ease, --m-shadow 620ms ease, --density 500ms ease,
+    box-shadow 620ms ease, transform 0.55s var(--spring);
 }
 
-/* 跟随指针的光泽 */
-.lg::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(220px circle at var(--mx, 50%) var(--my, -40%), rgba(var(--rim), 0.28), transparent 60%);
-  opacity: 0;
-  transition: opacity 0.4s ease;
-  pointer-events: none;
-  z-index: 1;
+/* 卡片：更密的着色、多一点模糊（随外观里的“模糊”滑块），上面的字才好读 */
+.lg.lg-regular { --density: 0.6; --m-blur: calc(var(--glass-blur-n, 24) / 3); }
+
+/* 深色材质：烟色玻璃 + 浅色字 */
+:root[data-scheme='dark'] .lg {
+  --m-tint: var(--d-tint, #1e1e22);
+  --m-k: var(--d-k, 1);
+  --m-thin: var(--d-thin, 0.16);
+  --m-dense: var(--d-dense, 0.38);
+  --m-blur: var(--d-blur, 2);
+  --m-sat: var(--d-sat, 1.6);
+  --m-bri: var(--d-bri, 0.8);
+  --m-con: var(--d-con, 1);
+  --m-catch: var(--d-catch, 1);
+  --m-bevel: var(--d-bevel, 1);
+  --m-shadow: var(--d-shadow, 1);
+  box-shadow:
+    inset var(--u) var(--u) calc(0.5 * var(--u)) calc(-0.5 * var(--u)) rgb(255 255 255 / calc(0.46 * var(--m-catch))),
+    inset calc(-1 * var(--u)) calc(-1 * var(--u)) calc(0.5 * var(--u)) calc(-0.5 * var(--u)) rgb(255 255 255 / calc(0.18 * var(--m-catch))),
+    inset 0 0 0 calc(0.5 * var(--u)) rgb(255 255 255 / calc(0.06 * var(--m-catch))),
+    0 0 0 calc(0.5 * var(--u)) rgb(0 0 0 / calc(0.28 * var(--m-shadow))),
+    0 calc(4 * var(--u)) calc(14 * var(--u)) rgb(0 0 0 / calc(0.22 * var(--m-shadow))),
+    inset 0 calc(6 * var(--u)) calc(8 * var(--u)) calc(-6 * var(--u)) rgb(255 255 255 / calc(0.18 * var(--veil-k) * var(--m-bevel))),
+    inset calc(4 * var(--u)) 0 calc(8 * var(--u)) calc(-6 * var(--u)) rgb(255 255 255 / calc(0.07 * var(--veil-k) * var(--m-bevel))),
+    inset calc(-4 * var(--u)) 0 calc(8 * var(--u)) calc(-6 * var(--u)) rgb(255 255 255 / calc(0.04 * var(--veil-k) * var(--m-bevel))),
+    inset 0 calc(-6 * var(--u)) calc(8 * var(--u)) calc(-6 * var(--u)) rgb(0 0 0 / calc(0.08 * var(--veil-k) * var(--m-bevel)));
 }
-@media (hover: hover) { .lg:hover::after { opacity: 1; } }
-.lg-interactive::after { background: radial-gradient(90px circle at var(--mx, 50%) var(--my, 50%), rgba(var(--rim), 0.45), transparent 70%); }
+:root[data-scheme='dark'] .lg.lg-regular { --m-blur: calc(var(--glass-blur-n, 24) / 3); }
+
+/*
+ * iPhone / Safari：背景的折射已由 WebGL 画在玻璃下面（已模糊、已增色），
+ * 这里只保留一层轻模糊，让从卡片下面滚过的内容也是柔的，不再重复增色。
+ */
+html[data-refract='webgl'] .lg[data-gl] {
+  -webkit-backdrop-filter: blur(calc(var(--m-blur) * var(--u)));
+  backdrop-filter: blur(calc(var(--m-blur) * var(--u)));
+}
+
+/* 系统设置了“降低透明度”：实心表面，同样的颜色 */
+@media (prefers-reduced-transparency: reduce) {
+  .lg {
+    background: color-mix(in srgb, var(--m-tint) 96%, transparent);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (forced-colors: active) {
+  .lg { border: 1px solid CanvasText; background: Canvas; backdrop-filter: none; }
+}
+
 .lg-interactive { cursor: pointer; }
 @media (hover: hover) { .lg-interactive:hover { transform: translateY(-1px) scale(1.03); } }
 .lg-interactive:active { transform: scale(0.94); transition-duration: 0.12s; }
@@ -343,7 +399,7 @@ html { -webkit-text-size-adjust: 100%; }
 .seg-lens.edge-b .lens-item { color: #2fd4ff; }
 /* 水滴把底下原来的标签糊掉、提亮：只看得到放大的那份 */
 .tabs .seg-drop { background: rgba(255, 255, 255, 0.12) !important; }
-.tabs .seg-drop.lg-fallback { backdrop-filter: blur(16px) saturate(200%) brightness(1.12); -webkit-backdrop-filter: blur(16px) saturate(200%) brightness(1.12); }
+.tabs .seg-drop { -webkit-backdrop-filter: blur(16px) saturate(200%) brightness(1.12); backdrop-filter: blur(16px) saturate(200%) brightness(1.12) var(--glass-lens,); }
 @keyframes squish {
   0% { scale: 1 1; }
   35% { scale: 1.22 0.82; }

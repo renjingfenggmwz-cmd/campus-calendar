@@ -174,6 +174,7 @@ export function App() {
     const root = document.documentElement;
     root.dataset.scheme = scheme;
     root.style.setProperty('--glass-blur', `${appearance.glass.blur}px`);
+    root.style.setProperty('--glass-blur-n', String(appearance.glass.blur));
     root.style.setProperty('--glass-opacity', String(appearance.glass.opacity));
     for (const [t, c] of Object.entries({ ...DEFAULT_TAG_COLORS, ...appearance.tagColors })) root.style.setProperty(`--c-${t}`, c);
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', scheme === 'dark' ? '#0b2545' : '#e8eef6');
