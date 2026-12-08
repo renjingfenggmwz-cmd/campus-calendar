@@ -7,7 +7,7 @@ import { syncCanvas, type CanvasSyncStore, type SyncContext } from '../src/integ
 import { buildPromptContext } from '../src/integrations/deepseek/context';
 import { parseToDraft } from '../src/integrations/deepseek/pipeline';
 import { buildUserMessage } from '../src/integrations/deepseek/prompt';
-import { handleCanvasProxy } from '../server/canvasProxy';
+import { configWithDefaults, handleCanvasProxy } from '../server/canvasProxy';
 import { DT, NOW, SEM, lookup, thursdayClass } from './fixtures';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -61,6 +61,13 @@ describe('Canvas 代理', () => {
   it('上游 302（token 失效跳登录页）转成 401', async () => {
     vi.stubGlobal('fetch', async () => new Response(null, { status: 302, headers: { location: '/login' } }));
     expect((await handleCanvasProxy(req('/api/v1/courses'), cfg)).status).toBe(401);
+  });
+
+  it('默认白名单放行 canvas.shufe.edu.cn，拒绝伪造后缀域名', async () => {
+    const defCfg = configWithDefaults({});
+    vi.stubGlobal('fetch', async () => new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } }));
+    expect((await handleCanvasProxy(req('/api/v1/users/self/profile', 'canvas.shufe.edu.cn'), defCfg)).status).toBe(200);
+    expect((await handleCanvasProxy(req('/api/v1/users/self/profile', 'evil-shufe.edu.cn'), defCfg)).status).toBe(400);
   });
 });
 

@@ -530,7 +530,7 @@ html[data-refract='webgl'] .lg[data-gl] {
 /* ============================================================
  * 侧边面板（外观、AI 草稿）
  * ============================================================ */
-.scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.12); z-index: 10; animation: fade 0.3s ease; }
+.scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.12); z-index: 10; touch-action: none; animation: fade 0.3s ease; }
 .lg.sheet {
   position: fixed;
   top: 14px;
@@ -869,17 +869,25 @@ html[data-vt='fade']::view-transition-new(main) { animation-name: vt-fade-in; }
     padding: 10px 18px 24px;
     animation: sheet-up 0.6s var(--spring) both;
     overscroll-behavior: contain;
+    translate: 0 0;
+    transition:
+      --m-tint 620ms ease, --m-k 620ms ease, --m-thin 620ms ease, --m-dense 620ms ease,
+      --m-blur 620ms ease, --m-sat 620ms ease, --m-bri 620ms ease, --m-con 620ms ease,
+      --m-catch 620ms ease, --m-bevel 620ms ease, --m-shadow 620ms ease, --density 500ms ease,
+      box-shadow 620ms ease, transform 0.55s var(--spring), translate 0.36s cubic-bezier(0.22, 1, 0.36, 1);
   }
   /*
-   * 键盘打开：面板按键盘升起前的位置和高度定住，不跟着页面变矮、不被顶上去；
-   * 键盘直接盖在面板下半截上。底部垫出键盘那么高的空白，最下面的输入框也能滚到键盘上方。
+   * 键盘打开：面板按键盘升起前的高度定住，不被挤压；
+   * 较矮面板（如 AI 秘书）用 translate 平滑抬升到键盘上方；
+   * 较高面板抬到顶部安全区后，底部仍被盖住的部分垫出空白（--kb-pad），让最下面的输入框也能滚到键盘上方。
    */
   .kb-open .lg.sheet {
     top: calc(var(--freeze-top) + var(--vv-top));
     bottom: auto;
     height: var(--freeze-h);
     max-height: none;
-    padding-bottom: calc(var(--kbh) + 24px);
+    translate: 0 var(--kb-lift, 0px);
+    padding-bottom: calc(var(--kb-pad, 0px) + 24px);
   }
   /* 键盘打开时，底栏、AI 按钮和右上角按钮让开，不和面板挤在一起 */
   .tabbar, .m-actions { transition: opacity 0.2s ease, translate 0.3s var(--spring); }
@@ -910,14 +918,16 @@ html[data-vt='fade']::view-transition-new(main) { animation-name: vt-fade-in; }
 .set-row + .set-row { box-shadow: inset 0 0.5px 0 rgba(var(--rim), 0.25); }
 .set-row:active { background: var(--fill-2); }
 .set-ic { width: 34px; height: 34px; flex: none; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: #fff; }
-.set-row:nth-child(2) .set-ic { background: #ff9f0a; }
-.set-row:nth-child(3) .set-ic { background: #af52de; }
+.set-row:nth-child(2) .set-ic { background: #5856d6; }
+.set-row:nth-child(3) .set-ic { background: #ff9f0a; }
+.set-row:nth-child(4) .set-ic { background: #af52de; }
 .set-ic svg { width: 19px; height: 19px; }
 .set-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .set-text b { font-size: 16px; font-weight: 600; }
 .set-text small { font-size: 12.5px; color: var(--text-2); line-height: 1.4; }
 .set-text small.on { color: var(--c-life); }
 .set-go { color: var(--text-2); opacity: 0.6; display: inline-flex; }
+.set-row.backup .set-ic { background: #0a84ff; }
 .set-row.danger .set-ic { background: var(--c-deadline); }
 .set-row.export .set-ic { background: #34c759; }
 .set-row.danger b { color: var(--c-deadline); }
@@ -939,6 +949,8 @@ html[data-vt='fade']::view-transition-new(main) { animation-name: vt-fade-in; }
 .sheet input[type='date'], .sheet input[type='time'] { -webkit-appearance: none; appearance: none; display: block; width: 100%; text-align: left; }
 .sheet input[type='date']::-webkit-date-and-time-value, .sheet input[type='time']::-webkit-date-and-time-value { text-align: left; }
 .sheet .chips { max-width: 100%; }
+.sheet .seg { max-width: 100%; }
+.sheet .seg-btn { padding: 0 16px; white-space: nowrap; }
 .field-label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-2); }
 .field-label .input.field { padding: 10px 12px; }
 select.input.field { appearance: none; -webkit-appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--text-2) 50%), linear-gradient(135deg, var(--text-2) 50%, transparent 50%); background-position: calc(100% - 20px) 50%, calc(100% - 15px) 50%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 36px; }
@@ -954,3 +966,18 @@ input.switch:checked::after { transform: translateX(18px); }
 .btn.danger.confirm { background: color-mix(in srgb, var(--c-deadline) 16%, transparent); }
 .tl-item, .task-row > div { cursor: pointer; }
 .sheet .sheet-sub a { color: var(--accent); font-weight: 600; text-decoration: none; margin-left: 4px; }
+.backup-preview { margin-top: 12px; padding: 14px; border-radius: var(--r-md); background: rgba(var(--rim), 0.16); box-shadow: inset 0 0 0 0.5px var(--hairline); }
+:root[data-scheme='dark'] .backup-preview { background: rgba(255, 255, 255, 0.05); }
+.backup-name { font-size: 14px; font-weight: 600; word-break: break-all; }
+.sem-bar { display: flex; gap: 8px; align-items: center; }
+.sem-bar select { flex: 1; min-width: 0; }
+.sem-new-badge { flex: 1; font-size: 14px; font-weight: 600; color: var(--accent); }
+.period-list { display: flex; flex-direction: column; gap: 8px; }
+.period-row { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+.period-no { font-size: 13px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.period-sep { color: var(--text-3); font-size: 13px; }
+.period-row .input.field { height: 40px; padding: 6px 8px; font-size: 15px; }
+.period-row .btn.ghost { padding: 6px 8px; font-size: 12px; }
+.link-btn { border: 0; background: none; color: var(--accent); font-weight: 600; padding: 0; margin-left: 6px; cursor: pointer; text-decoration: underline; }
+.chip.ov-holiday { background: color-mix(in srgb, var(--c-deadline) 16%, transparent); color: var(--c-deadline); }
+.chip.ov-makeup { background: color-mix(in srgb, var(--c-monitor) 18%, transparent); color: var(--c-monitor); }

@@ -7,4 +7,15 @@ export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
   plugins: [react(), canvasDevProxy()],
   server: { port: 5173, strictPort: true },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/react') || id.includes('node_modules/scheduler')) return 'vendor-react';
+          if (id.includes('node_modules/dexie')) return 'vendor-dexie';
+          if (id.includes('node_modules/zod')) return 'vendor-zod';
+        },
+      },
+    },
+  },
 });

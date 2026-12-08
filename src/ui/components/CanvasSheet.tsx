@@ -5,7 +5,10 @@
 import { useEffect, useState } from 'react';
 import type { Settings, SyncState } from '../../core/model/types';
 import type { Services } from '../../services';
+import { syncSummary } from '../format';
 import { Sheet } from './Sheet';
+
+export { syncSummary };
 
 interface Props {
   app: Services;
@@ -156,11 +159,6 @@ export function CanvasSheet({ app, settings, onSettings, onSynced, onClose }: Pr
       </div>
     </Sheet>
   );
-}
-
-export function syncSummary(r: { created: number; updated: number; newAnnouncements: unknown[] }): string {
-  const parts = [r.created && `新增 ${r.created} 项`, r.updated && `更新 ${r.updated} 项`, r.newAnnouncements.length && `${r.newAnnouncements.length} 条新公告`].filter(Boolean);
-  return parts.length ? `Canvas 已同步：${parts.join('，')}` : 'Canvas 已同步，没有新内容';
 }
 
 function ago(iso: string): string {

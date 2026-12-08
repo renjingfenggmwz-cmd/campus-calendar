@@ -5,30 +5,35 @@
  * 桌面：标题 + 右上角悬浮工具栏；日视图左圆环右列表。
  * 切换日期：先把新数据读好，再用视图过渡一次性换上（不会先空后满）；手机上可左右轻扫。
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppearanceSettings, DayAgenda, Draft, Id, LocalDate, Occurrence, MonthMatrix, Settings, Tag, Task, TeachingWeekPosition } from '../core/model/types';
 import { addDays, dateOf, instantToLocal, localToMinutes, mondayOf } from '../core/time/tz';
 import { deliverFile } from '../platform/download';
 import { createServices, type Services } from '../services';
-import { AppearanceSheet, DEFAULT_TAG_COLORS } from './components/AppearanceSheet';
-import { AiSettingsSheet } from './components/AiSettingsSheet';
-import { CanvasSheet, syncSummary } from './components/CanvasSheet';
-import { SettingsSheet, type SettingsPage } from './components/SettingsSheet';
+import type { SettingsPage } from './components/SettingsSheet';
 import { AiNotConfiguredError } from '../services/ai';
 import { Backdrop, sceneEdgeColors } from './components/Backdrop';
 import { TaskList, Timeline } from './components/DayPanel';
 import { DayRing } from './components/DayRing';
-import { DraftSheet } from './components/DraftSheet';
-import { ItemEditor, type EditorTarget } from './components/ItemEditor';
+import type { EditorTarget } from './components/ItemEditor';
 import { MonthGrid } from './components/MonthGrid';
 import { MonthTable } from './components/MonthTable';
 import { WeekStrip, type WeekDay } from './components/WeekStrip';
 import { prepare } from './setup';
-import { BG_PRESETS, dateTitle, isDarkBg, TAG_LABEL, tagColor } from './format';
+import { BG_PRESETS, dateTitle, DEFAULT_TAG_COLORS, isDarkBg, syncSummary, TAG_LABEL, tagColor } from './format';
 import { Glass, GlassProvider } from './glass/Glass';
 import { Segmented } from './glass/Segmented';
 import { slideSwap, useIsMobile, useSwipe, withTransition } from './hooks';
 import { CalendarIcon, ChecklistIcon, ChevronLeft, ChevronRight, GearIcon, PlusIcon, RingIcon, Sparkles } from './icons';
+
+const AppearanceSheet = lazy(() => import('./components/AppearanceSheet').then((m) => ({ default: m.AppearanceSheet })));
+const AiSettingsSheet = lazy(() => import('./components/AiSettingsSheet').then((m) => ({ default: m.AiSettingsSheet })));
+const BackupSheet = lazy(() => import('./components/BackupSheet').then((m) => ({ default: m.BackupSheet })));
+const CanvasSheet = lazy(() => import('./components/CanvasSheet').then((m) => ({ default: m.CanvasSheet })));
+const DraftSheet = lazy(() => import('./components/DraftSheet').then((m) => ({ default: m.DraftSheet })));
+const ItemEditor = lazy(() => import('./components/ItemEditor').then((m) => ({ default: m.ItemEditor })));
+const SemesterSheet = lazy(() => import('./components/SemesterSheet').then((m) => ({ default: m.SemesterSheet })));
+const SettingsSheet = lazy(() => import('./components/SettingsSheet').then((m) => ({ default: m.SettingsSheet })));
 
 const app: Services = createServices({ canvasProxyBase: import.meta.env.VITE_CANVAS_PROXY || undefined });
 const ready = prepare(app);
@@ -349,7 +354,17 @@ export function App() {
             <Timeline agenda={agenda} selected={selected} onSelect={setSelected} onEdit={editOccurrence} />
           </div>
         ))}
-        {pane('month', <MonthGrid matrix={matrix} today={today} selected={date} onPick={goTo} onShiftMonth={(dir) => goTo(shiftMonth(date, dir))} />)}
+        {pane('month', (
+          <MonthGrid
+            matrix={matrix}
+            today={today}
+            selected={date}
+            onPick={goTo}
+            onShiftMonth={(dir) => goTo(shiftMonth(date, dir))}
+            onEditOccurrence={editOccurrence}
+            onEditTask={editTask}
+          />
+        ))}
         {pane('tasks', <div className="stack">{taskLists}</div>)}
       </div>
     );
@@ -416,70 +431,98 @@ export function App() {
         </div>
       )}
 
-      {sheet === 'appearance' && (
-        <AppearanceSheet value={appearance} onChange={updateAppearance} onClose={closeSub} />
-      )}
-      {editor && settings && today && (
-        <ItemEditor
-          key={editor.mode === 'new' ? 'new' : editor.mode === 'event' ? editor.event.id : editor.task.id}
-          app={app}
-          settings={settings}
-          target={editor}
-          today={today}
-          onClose={() => setEditor(undefined)}
-          onDone={(msg, d) => {
-            setEditor(undefined);
-            say(msg);
-            refresh();
-            if (d && view !== 'tasks' && d !== date) goTo(d);
-          }}
-        />
-      )}
-      {sheet === 'settings' && settings && (
-        <SettingsSheet
-          app={app}
-          settings={settings}
-          onOpen={(p) => { setReturnTo(undefined); setSheet(p); }}
-          onExport={() => { setSheet(undefined); exportIcs(); }}
-          onCleared={(msg) => { say(msg); refresh(); }}
-          onClose={() => setSheet(undefined)}
-        />
-      )}
-      {sheet === 'aiSettings' && settings && (
-        <AiSettingsSheet app={app} settings={settings} onSettings={setSettings} onClose={closeSub} />
-      )}
-      {sheet === 'canvas' && settings && (
-        <CanvasSheet
-          app={app}
-          settings={settings}
-          onSettings={setSettings}
-          onSynced={() => refresh()}
-          onClose={closeSub}
-        />
-      )}
-      {sheet === 'ai' && (
-        <DraftSheet
-          drafts={drafts}
-          onClose={() => setSheet(undefined)}
-          onSetup={() => { setReturnTo('ai'); setSheet('aiSettings'); }}
-          onDecide={async (d, i, x) => { await app.drafts.setDecision(d, i, x); refresh(); }}
-          onAlternative={async (d, i, idx) => { await app.drafts.useAlternative(d, i, idx); refresh(); }}
-          onApply={async (d) => {
-            const r = await app.drafts.apply(d);
-            say(`已写入 ${r.created.length} 项`);
-            refresh();
-          }}
-          onParse={async (text) => {
-            try {
-              await app.ai.parse(text, 'text');
+      <Suspense fallback={null}>
+        {sheet === 'appearance' && (
+          <AppearanceSheet value={appearance} onChange={updateAppearance} onClose={closeSub} />
+        )}
+        {editor && settings && today && (
+          <ItemEditor
+            key={editor.mode === 'new' ? 'new' : editor.mode === 'event' ? editor.event.id : editor.task.id}
+            app={app}
+            settings={settings}
+            target={editor}
+            today={today}
+            onClose={() => setEditor(undefined)}
+            onDone={(msg, d) => {
+              setEditor(undefined);
+              say(msg);
               refresh();
-            } catch (e) {
-              say(e instanceof Error ? e.message : String(e));
-              if (e instanceof AiNotConfiguredError) { setReturnTo('ai'); setSheet('aiSettings'); }
-            }
-          }}
-        />
-      )}
+              if (d && view !== 'tasks' && d !== date) goTo(d);
+            }}
+          />
+        )}
+        {sheet === 'settings' && settings && (
+          <SettingsSheet
+            app={app}
+            settings={settings}
+            onOpen={(p) => { setReturnTo(undefined); setSheet(p); }}
+            onExport={() => { setSheet(undefined); exportIcs(); }}
+            onCleared={(msg) => { say(msg); refresh(); }}
+            onClose={() => setSheet(undefined)}
+          />
+        )}
+        {sheet === 'semester' && settings && today && (
+          <SemesterSheet
+            app={app}
+            settings={settings}
+            today={today}
+            onSaved={(next, msg) => {
+              setSettings(next);
+              say(msg);
+              refresh();
+              closeSub();
+            }}
+            onClose={closeSub}
+          />
+        )}
+        {sheet === 'backup' && today && (
+          <BackupSheet
+            app={app}
+            today={today}
+            onImported={async (msg) => {
+              setSettings(await app.settings.get());
+              say(msg);
+              refresh();
+            }}
+            onClose={closeSub}
+          />
+        )}
+        {sheet === 'aiSettings' && settings && (
+          <AiSettingsSheet app={app} settings={settings} onSettings={setSettings} onClose={closeSub} />
+        )}
+        {sheet === 'canvas' && settings && (
+          <CanvasSheet
+            app={app}
+            settings={settings}
+            onSettings={setSettings}
+            onSynced={() => refresh()}
+            onClose={closeSub}
+          />
+        )}
+        {sheet === 'ai' && (
+          <DraftSheet
+            drafts={drafts}
+            onClose={() => setSheet(undefined)}
+            onSetup={() => { setReturnTo('ai'); setSheet('aiSettings'); }}
+            onDecide={async (d, i, x) => { await app.drafts.setDecision(d, i, x); refresh(); }}
+            onAlternative={async (d, i, idx) => { await app.drafts.useAlternative(d, i, idx); refresh(); }}
+            onApply={async (d) => {
+              const r = await app.drafts.apply(d);
+              say(`已写入 ${r.created.length} 项`);
+              refresh();
+            }}
+            onParse={async (text) => {
+              try {
+                await app.ai.parse(text, 'text');
+                refresh();
+              } catch (e) {
+                say(e instanceof Error ? e.message : String(e));
+                if (e instanceof AiNotConfiguredError) { setReturnTo('ai'); setSheet('aiSettings'); }
+              }
+            }}
+          />
+        )}
+      </Suspense>
       {toast && <Glass className="toast" radius="pill" key={toast}><span>{toast}</span></Glass>}
     </GlassProvider>
   );

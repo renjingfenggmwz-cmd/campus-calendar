@@ -1,13 +1,16 @@
 /**
  * 弹层：桌面端从右侧滑入；手机端从底部升起，按住顶部把手往下拖可关闭。
  */
-import { useRef, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react';
 import { Glass } from '../glass/Glass';
 import { CloseIcon } from '../icons';
+import { releaseKeyboard } from '../keyboard';
 
 export function Sheet({ label, onClose, children }: { label: string; onClose(): void; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   const drag = useRef<{ y0: number; dy: number } | null>(null);
+
+  useEffect(() => () => releaseKeyboard(), []);
 
   const onDown = (e: PointerEvent) => {
     drag.current = { y0: e.clientY, dy: 0 };
@@ -26,11 +29,14 @@ export function Sheet({ label, onClose, children }: { label: string; onClose(): 
     const el = ref.current;
     drag.current = null;
     if (!d || !el) return;
-    el.style.transition = 'transform 0.5s var(--spring)';
     if (d.dy > 110) {
+      el.style.transition = 'transform 0.5s var(--spring)';
       el.style.transform = 'translateY(110%)';
       setTimeout(onClose, 220);
-    } else el.style.transform = '';
+    } else {
+      el.style.transition = '';
+      el.style.transform = '';
+    }
   };
 
   return (

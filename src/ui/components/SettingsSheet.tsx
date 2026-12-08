@@ -4,10 +4,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Settings } from '../../core/model/types';
 import type { Services } from '../../services';
-import { ChevronRight, PaletteIcon, ShareIcon, Sparkles, SyncIcon, TrashIcon } from '../icons';
+import { BackupIcon, ChevronRight, PaletteIcon, SemesterIcon, ShareIcon, Sparkles, SyncIcon, TrashIcon } from '../icons';
 import { Sheet } from './Sheet';
 
-export type SettingsPage = 'appearance' | 'canvas' | 'aiSettings';
+export type SettingsPage = 'appearance' | 'semester' | 'canvas' | 'aiSettings' | 'backup';
 
 interface Props {
   app: Services;
@@ -21,12 +21,18 @@ interface Props {
 export function SettingsSheet({ app, settings, onOpen, onCleared, onExport, onClose }: Props) {
   const [hasAiKey, setHasAiKey] = useState(false);
   const [hasCanvas, setHasCanvas] = useState(false);
+  const [semesterName, setSemesterName] = useState<string>();
   const [confirm, setConfirm] = useState(false);
 
   useEffect(() => {
     app.deps.secrets.get('deepseekApiKey').then((k) => setHasAiKey(!!k));
     app.deps.secrets.get('canvasToken').then((k) => setHasCanvas(!!k));
-  }, [app]);
+    if (settings.activeSemesterId) {
+      app.semesters.get(settings.activeSemesterId).then((sem) => setSemesterName(sem?.name));
+    } else {
+      setSemesterName(undefined);
+    }
+  }, [app, settings.activeSemesterId]);
 
   const canvasOn = settings.canvas.enabled && !!settings.canvas.host && hasCanvas;
   const aiOn = settings.ai.enabled && hasAiKey;
@@ -45,6 +51,7 @@ export function SettingsSheet({ app, settings, onOpen, onCleared, onExport, onCl
 
       <div className="set-list">
         <Row icon={<PaletteIcon />} title="外观" detail="背景、深浅、颜色" onClick={() => onOpen('appearance')} />
+        <Row icon={<SemesterIcon />} title="学期与校历" detail={semesterName ?? '未设置学期'} on={!!semesterName} onClick={() => onOpen('semester')} />
         <Row icon={<SyncIcon />} title="Canvas 同步" detail={canvasOn ? `已连接 ${settings.canvas.host}` : '未连接'} on={canvasOn} onClick={() => onOpen('canvas')} />
         <Row icon={<Sparkles />} title="AI 秘书" detail={aiOn ? '已设置 DeepSeek Key' : '未设置 Key'} on={aiOn} onClick={() => onOpen('aiSettings')} />
       </div>
@@ -52,6 +59,14 @@ export function SettingsSheet({ app, settings, onOpen, onCleared, onExport, onCl
       <section style={{ marginTop: 24 }}>
         <div className="section-title">数据</div>
         <div className="set-list">
+          <button className="set-row backup" onClick={() => onOpen('backup')}>
+            <span className="set-ic"><BackupIcon /></span>
+            <span className="set-text">
+              <b>JSON 备份与恢复</b>
+              <small>导出全部日程、待办和学期设置，或从备份文件合并/恢复（不含密钥）</small>
+            </span>
+            <span className="set-go"><ChevronRight /></span>
+          </button>
           <button className="set-row export" onClick={onExport}>
             <span className="set-ic"><ShareIcon /></span>
             <span className="set-text">

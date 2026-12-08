@@ -4,7 +4,18 @@ import { dateOf, diffDays, weekdayOf } from '../core/time/tz';
 export const WEEKDAY = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 export const WEEKDAY_LONG = ['', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
 export const TAG_LABEL: Record<Tag, string> = { academic: '课程', deadline: '考试 / DDL', monitor: '班务', life: '生活' };
+export const DEFAULT_TAG_COLORS: Record<Tag, string> = {
+  academic: '#0a84ff',
+  deadline: '#ff453a',
+  monitor: '#ff9f0a',
+  life: '#30d158',
+};
 export const tagColor = (t: Tag) => `var(--c-${t})`;
+
+export function syncSummary(r: { created: number; updated: number; newAnnouncements: unknown[] }): string {
+  const parts = [r.created && `新增 ${r.created} 项`, r.updated && `更新 ${r.updated} 项`, r.newAnnouncements.length && `${r.newAnnouncements.length} 条新公告`].filter(Boolean);
+  return parts.length ? `Canvas 已同步：${parts.join('，')}` : 'Canvas 已同步，没有新内容';
+}
 
 export function dateTitle(d: LocalDate): string {
   const [, m, day] = d.split('-').map(Number);

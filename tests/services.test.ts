@@ -84,6 +84,30 @@ describe('设置与学期', () => {
     const { app } = setup();
     await expect(app.semesters.save({ ...SEM, week1Monday: D('2026-09-08') })).rejects.toThrow('必须是周一');
   });
+
+  it('修改学期节次表后自动重算按节次排的课程，并支持切换当前学期', async () => {
+    const { app } = setup();
+    await app.semesters.save(SEM, { makeActive: true });
+    const ev = await app.events.create(classInput());
+    expect([ev.start, ev.end]).toEqual(['2026-09-10T08:00', '2026-09-10T09:40']);
+
+    const shiftedPeriods = SEM.periods.map((p) =>
+      p.period === 1
+        ? { ...p, start: '08:30' as const, end: '09:15' as const }
+        : p.period === 2
+          ? { ...p, start: '09:25' as const, end: '10:10' as const }
+          : p,
+    );
+    const { recomputed } = await app.semesters.save({ ...SEM, periods: shiftedPeriods as Semester['periods'] }, { makeActive: true });
+    expect(recomputed).toBe(1);
+    const updated = await app.events.get(ev.id);
+    expect([updated!.start, updated!.end]).toEqual(['2026-09-10T08:30', '2026-09-10T10:10']);
+
+    const spring: Semester = { ...SEM, id: 'sem-spring' as Id, name: '2026-2027 春季学期', week1Monday: D('2027-02-22') };
+    await app.semesters.save(spring, { makeActive: true });
+    expect((await app.settings.get()).activeSemesterId).toBe(spring.id);
+    expect((await app.semesters.position(D('2027-02-22')))?.label).toBe('第 1 周 · 周一');
+  });
 });
 
 describe('密钥存储', () => {
@@ -439,5 +463,25 @@ describe('备份导入导出', () => {
     file.data.tasks.push({ ...file.data.tasks[0], id: 'bad' as Id, title: '   ' });
     const r = await setup().app.backup.importBackup(file, 'replace');
     expect(r.skippedInvalid).toEqual([{ id: 'bad', reason: '标题不能为空' }]);
+  });
+
+  it('可选包含 AI 草稿导出，且密钥始终隔离', async () => {
+    const a = setup();
+    await a.app.deps.secrets.set('canvasToken', 'canvas-SECRET');
+    await a.app.deps.db.drafts.put({
+      id: 'd-1' as Id,
+      createdAt: '2026-12-07T06:00:00.000Z' as Instant,
+      input: { kind: 'text', raw: '明晚 7 点开会' },
+      status: 'pending',
+      items: [],
+      questions: [],
+      meta: { model: 'deepseek-chat', promptVersion: 1, latencyMs: 10 },
+    });
+    const withoutDrafts = await a.app.backup.exportBackup();
+    expect(withoutDrafts.data.drafts).toBeUndefined();
+
+    const withDrafts = await a.app.backup.exportBackup({ includeDrafts: true });
+    expect(withDrafts.data.drafts).toHaveLength(1);
+    expect(JSON.stringify(withDrafts)).not.toContain('canvas-SECRET');
   });
 });

@@ -11,7 +11,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { AppearanceSettings } from '../../core/model/types';
 import { backgroundCss, bgPalette } from '../format';
-import { createRefraction, type RefractSurface } from '../glass/glasswork/refract.js';
+import type { Refraction, RefractSurface } from '../glass/glasswork/refract.js';
 import { glassMode } from '../glass/mode';
 
 type Bg = AppearanceSettings['background'];
@@ -71,13 +71,15 @@ function useBlobUrl(svg: string) {
 const MAX_SURFACES = 8;
 
 function useWebglRefraction(img: RefObject<HTMLImageElement | null>, canvas: RefObject<HTMLCanvasElement | null>) {
-  const ref = useRef<ReturnType<typeof createRefraction>>(null);
+  const ref = useRef<Refraction | null>(null);
 
   useEffect(() => {
     const cv = canvas.current;
     if (!cv || glassMode() !== 'webgl') return;
     const root = document.documentElement;
     let marked = new Set<Element>();
+    let disposed = false;
+    let cleanup: (() => void) | undefined;
 
     const surfaces = (): RefractSurface[] => {
       const vw = window.innerWidth;
@@ -123,39 +125,47 @@ function useWebglRefraction(img: RefObject<HTMLImageElement | null>, canvas: Ref
       });
     };
 
-    let r: ReturnType<typeof createRefraction> = null;
-    try {
-      r = createRefraction(cv, { source: () => (img.current?.complete ? { el: img.current } : null), surfaces, maxScale: 1 });
-    } catch {
-      r = null;
-    }
-    if (!r) return;
-    ref.current = r;
-    r.setEnabled(true);
-    root.dataset.refract = 'webgl';
-    const failed = () => {
-      r?.setEnabled(false);
-      delete root.dataset.refract;
-    };
-    cv.addEventListener('refractionfailed', failed);
+    import('../glass/glasswork/refract.js').then(({ createRefraction }) => {
+      if (disposed) return;
+      let r: Refraction | null = null;
+      try {
+        r = createRefraction(cv, { source: () => (img.current?.complete ? { el: img.current } : null), surfaces, maxScale: 1 });
+      } catch {
+        r = null;
+      }
+      if (!r) return;
+      ref.current = r;
+      r.setEnabled(true);
+      root.dataset.refract = 'webgl';
+      const failed = () => {
+        r?.setEnabled(false);
+        delete root.dataset.refract;
+      };
+      cv.addEventListener('refractionfailed', failed);
 
-    // 只在卡片可能移动时重画：滚动、切页 / 换天（节点增删）、过渡开始、窗口变化。
-    // 不再监听指针移动和每一次 class / style 变化：那些不改变卡片位置，却会让 GPU 连续工作。
-    const wake = () => r?.wake();
-    const opts = { capture: true, passive: true } as const;
-    const events = ['scroll', 'transitionrun', 'animationstart', 'resize'];
-    events.forEach((e) => (e === 'resize' ? window : document).addEventListener(e, wake, opts));
-    const mo = new MutationObserver(wake);
-    mo.observe(document.getElementById('root') ?? document.body, { childList: true, subtree: true });
+      // 只在卡片可能移动时重画：滚动、切页 / 换天（节点增删）、过渡开始、窗口变化。
+      // 不再监听指针移动和每一次 class / style 变化：那些不改变卡片位置，却会让 GPU 连续工作。
+      const wake = () => r?.wake();
+      const opts = { capture: true, passive: true } as const;
+      const events = ['scroll', 'transitionrun', 'animationstart', 'resize'];
+      events.forEach((e) => (e === 'resize' ? window : document).addEventListener(e, wake, opts));
+      const mo = new MutationObserver(wake);
+      mo.observe(document.getElementById('root') ?? document.body, { childList: true, subtree: true });
+
+      cleanup = () => {
+        events.forEach((e) => (e === 'resize' ? window : document).removeEventListener(e, wake, opts));
+        mo.disconnect();
+        cv.removeEventListener('refractionfailed', failed);
+        r?.setEnabled(false);
+        marked.forEach((el) => el.removeAttribute('data-gl'));
+        delete root.dataset.refract;
+        ref.current = null;
+      };
+    });
 
     return () => {
-      events.forEach((e) => (e === 'resize' ? window : document).removeEventListener(e, wake, opts));
-      mo.disconnect();
-      cv.removeEventListener('refractionfailed', failed);
-      r?.setEnabled(false);
-      marked.forEach((el) => el.removeAttribute('data-gl'));
-      delete root.dataset.refract;
-      ref.current = null;
+      disposed = true;
+      cleanup?.();
     };
   }, [img, canvas]);
 

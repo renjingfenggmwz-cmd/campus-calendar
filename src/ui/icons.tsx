@@ -124,3 +124,21 @@ export const PlusIcon = () => (
     <path d="M12 5v14M5 12h14" />
   </svg>
 );
+
+/** 备份：文件盒 */
+export const BackupIcon = () => (
+  <svg {...base}>
+    <rect x="3.5" y="4.5" width="17" height="4.5" rx="1.5" />
+    <path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9" />
+    <path d="M9.5 13.5h5" />
+  </svg>
+);
+
+/** 学期与校历：学士帽 */
+export const SemesterIcon = () => (
+  <svg {...base}>
+    <path d="M2.5 9.5 12 5l9.5 4.5L12 14 2.5 9.5Z" />
+    <path d="M6 11.5v4.5c0 1.4 2.7 2.8 6 2.8s6-1.4 6-2.8v-4.5" />
+    <path d="M21 10v5" />
+  </svg>
+);

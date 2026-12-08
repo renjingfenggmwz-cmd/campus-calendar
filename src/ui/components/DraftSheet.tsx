@@ -42,6 +42,7 @@ export function DraftSheet({ drafts, onClose, onDecide, onAlternative, onApply, 
               className="btn primary"
               disabled={!text.trim() || busy}
               onClick={async () => {
+                if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
                 setBusy(true);
                 try {
                   await onParse(text);

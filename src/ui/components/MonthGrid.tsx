@@ -2,7 +2,7 @@
  * 手机月历：紧凑的 7 列网格，每天只显示日期和色点；
  * 选中某天后，下方列出当天的安排。左右轻扫换月。
  */
-import type { LocalDate, MonthMatrix, Tag } from '../../core/model/types';
+import type { LocalDate, MonthMatrix, Occurrence, Tag, Task } from '../../core/model/types';
 import { hm, tagColor } from '../format';
 import { Glass } from '../glass/Glass';
 import { useSwipe } from '../hooks';
@@ -15,16 +15,32 @@ interface Props {
   selected: LocalDate;
   onPick(d: LocalDate): void;
   onShiftMonth(dir: -1 | 1): void;
+  onEditOccurrence?(o: Occurrence): void;
+  onEditTask?(t: Task): void;
 }
 
-export function MonthGrid({ matrix, today, selected, onPick, onShiftMonth }: Props) {
+export function MonthGrid({ matrix, today, selected, onPick, onShiftMonth, onEditOccurrence, onEditTask }: Props) {
   const swipe = useSwipe<HTMLDivElement>(onShiftMonth);
   const heads = matrix.weekStartsOn === 1 ? ['一', '二', '三', '四', '五', '六', '日'] : ['日', '一', '二', '三', '四', '五', '六'];
   const day = matrix.rows.flatMap((r) => r.days).find((d) => d.date === selected);
   const items = day
     ? [
-        ...day.occurrences.filter((o) => o.subtype !== 'routine').map((o) => ({ key: `${o.eventId}-${o.originDate}`, time: o.allDay ? '全天' : hm(o.start), title: o.title, sub: o.location, tag: o.tag })),
-        ...day.dueTasks.map((t) => ({ key: t.id, time: hm(t.due!), title: t.title, sub: 'DDL', tag: t.tag })),
+        ...day.occurrences.filter((o) => o.subtype !== 'routine').map((o) => ({
+          key: `${o.eventId}-${o.originDate}`,
+          time: o.allDay ? '全天' : hm(o.start),
+          title: o.title,
+          sub: o.location,
+          tag: o.tag,
+          onClick: onEditOccurrence ? () => onEditOccurrence(o) : undefined,
+        })),
+        ...day.dueTasks.map((t) => ({
+          key: t.id,
+          time: t.dueAllDay ? '全天' : hm(t.due!),
+          title: t.title,
+          sub: 'DDL',
+          tag: t.tag,
+          onClick: onEditTask ? () => onEditTask(t) : undefined,
+        })),
       ]
     : [];
 
@@ -67,7 +83,7 @@ export function MonthGrid({ matrix, today, selected, onPick, onShiftMonth }: Pro
         {items.length === 0 && <div className="empty">这一天没有安排</div>}
         <div className="timeline">
           {items.map((it) => (
-            <div key={it.key} className="tl-item">
+            <div key={it.key} className="tl-item" onClick={it.onClick}>
               <div className="tl-time">{it.time}</div>
               <div className="tl-bar" style={{ background: tagColor(it.tag) }} />
               <div>

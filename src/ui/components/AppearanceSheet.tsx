@@ -1,14 +1,9 @@
 import { Segmented } from '../glass/Segmented';
 import { Sheet } from './Sheet';
 import type { AppearanceSettings, Tag } from '../../core/model/types';
-import { backgroundCss, BG_PRESETS, TAG_LABEL } from '../format';
+import { backgroundCss, BG_PRESETS, DEFAULT_TAG_COLORS, TAG_LABEL } from '../format';
 
-export const DEFAULT_TAG_COLORS: Record<Tag, string> = {
-  academic: '#0a84ff',
-  deadline: '#ff453a',
-  monitor: '#ff9f0a',
-  life: '#30d158',
-};
+export { DEFAULT_TAG_COLORS };
 
 export type UiAppearance = AppearanceSettings;
 
