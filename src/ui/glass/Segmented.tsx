@@ -8,7 +8,7 @@
  * 为了跟手：水滴先动（本地状态），下一帧再通知外部切换页面，
  * 页面渲染不会拖慢水滴的动画。
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { Glass } from './Glass';
 
 interface Option<T extends string> {
@@ -25,8 +25,6 @@ interface Props<T extends string> {
   draggable?: boolean;
 }
 
-const LENS_ZOOM = 1.12;
-
 export function Segmented<T extends string>({ options, value, onChange, ariaLabel, className = '', draggable = false }: Props<T>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const root = useRef<HTMLElement>(null);
@@ -34,8 +32,7 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
   const [active, setActive] = useState(value);
   const [pos, setPos] = useState<{ x: number; w: number }>();
   // 透镜层：水滴里放一份放大的标签副本，和底下的标签对齐（真实的“放大镜”折射）
-  const lens = useRef<HTMLSpanElement | null>(null);
-  const [lay, setLay] = useState<{ items: { l: number; t: number; w: number; h: number }[]; W: number; H: number; top: number }>();
+    const [lay, setLay] = useState<{ items: { l: number; t: number; w: number; h: number }[]; W: number; H: number; top: number }>();
   const [moving, setMoving] = useState(false);
   const first = useRef(true);
   const drag = useRef<{ x0: number; left: number; moved: boolean; near: number } | null>(null);
@@ -56,14 +53,14 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
     }
   }, [options, active, draggable]);
 
+  /** 透镜里的放大副本要反向平移，才能和底下的标签对齐：只改水滴上的两个 CSS 变量 */
   const placeLens = (x: number, w: number) => {
-    const l = lens.current;
-    if (!l) return;
-    l.style.transformOrigin = `${x + w / 2}px 50%`;
-    l.style.transform = `translateX(${-x}px) scale(${LENS_ZOOM})`;
+    const d = drop.current;
+    if (!d) return;
+    d.style.setProperty('--lx', `${-x}px`);
+    d.style.setProperty('--lo', `${w / 2}px`);
   };
 
-  // 容器尺寸变化（转屏、窗口缩放、字体加载完成）时重新对齐水滴
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
@@ -112,6 +109,9 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
     suppressClick.current = false;
     if (!draggable || (e.pointerType === 'mouse' && e.button !== 0) || !root.current) return;
     drag.current = { x0: e.clientX, left: root.current.getBoundingClientRect().left, moved: false, near: -1 };
+    // 按下就变大一圈（和 iOS / Telegram 一样），不用等到开始拖
+    drop.current?.classList.remove('moving');
+    drop.current?.classList.add('lifted');
   };
 
   const onPointerMove = (e: PointerEvent<HTMLElement>) => {
@@ -128,8 +128,6 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
         /* 个别浏览器对已结束的指针会抛错，忽略 */
       }
       box.classList.add('is-dragging');
-      el.classList.remove('moving');
-      el.classList.add('lifted');
     }
     const btns = refs.current.filter(Boolean) as HTMLButtonElement[];
     const w = el.offsetWidth;
@@ -152,7 +150,12 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
   const endDrag = (commit: boolean) => {
     const d = drag.current;
     drag.current = null;
-    if (!d?.moved) return;
+    if (!d) return;
+    if (!d.moved) {
+      // 只是点了一下：松手缩回，点击照常切换
+      drop.current?.classList.remove('lifted');
+      return;
+    }
     suppressClick.current = true;
     root.current?.classList.remove('is-dragging');
     markNear(-1);
@@ -209,34 +212,40 @@ export function Segmented<T extends string>({ options, value, onChange, ariaLabe
           className={`seg-drop${moving ? ' moving' : ''}`}
           radius="pill"
           variant="clear"
-          blurScale={draggable ? 0.3 : 0} // 有放大镜时把底下原来的标签糊掉，避免重影
+          blurScale={draggable ? 0.6 : 0} // 有放大镜时把底下原来的标签糊掉，避免重影
           bezel={11}
           strength={16}
           aria-hidden
           // 位移用 translate 属性：浮起时的 scale 不会把位移一起放大，水滴始终在手指正下方
-          style={{ width: pos.w, translate: `${pos.x}px 0` }}
+          style={{ width: pos.w, translate: `${pos.x}px 0`, '--lx': `${-pos.x}px`, '--lo': `${pos.w / 2}px` } as CSSProperties}
         >
           {draggable && lay && (
-            <span
-              ref={lens}
-              className="seg-lens"
-              style={{
-                width: lay.W,
-                height: lay.H,
-                top: -lay.top,
-                transformOrigin: `${pos.x + pos.w / 2}px 50%`,
-                transform: `translateX(${-pos.x}px) scale(${LENS_ZOOM})`,
-              }}
-            >
-              {options.map((o, i) => (
-                <span key={o.value} className="lens-item" style={{ left: lay.items[i]?.l, top: lay.items[i]?.t, width: lay.items[i]?.w, height: lay.items[i]?.h }}>
-                  {o.label}
+            <>
+              {/* 中间：清晰放大的标签（真实的放大镜） */}
+              <span className="seg-lens main" style={{ width: lay.W, height: lay.H, top: -lay.top }}>
+                {lensItems(options, lay)}
+              </span>
+              {/* 边缘一圈：更强的放大 + 红 / 青两份错开，模拟玻璃边缘的拉伸和彩虹色散 */}
+              <span className="seg-ring" aria-hidden>
+                <span className="seg-lens edge-r" style={{ width: lay.W, height: lay.H, top: -lay.top }}>
+                  {lensItems(options, lay)}
                 </span>
-              ))}
-            </span>
+                <span className="seg-lens edge-b" style={{ width: lay.W, height: lay.H, top: -lay.top }}>
+                  {lensItems(options, lay)}
+                </span>
+              </span>
+            </>
           )}
         </Glass>
       )}
     </Glass>
   );
+}
+
+function lensItems<T extends string>(options: Option<T>[], lay: { items: { l: number; t: number; w: number; h: number }[] }) {
+  return options.map((o, i) => (
+    <span key={o.value} className="lens-item" style={{ left: lay.items[i]?.l, top: lay.items[i]?.t, width: lay.items[i]?.w, height: lay.items[i]?.h }}>
+      {o.label}
+    </span>
+  ));
 }

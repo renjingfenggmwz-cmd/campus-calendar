@@ -283,16 +283,35 @@ html { -webkit-text-size-adjust: 100%; }
 .seg.is-dragging .seg-btn[aria-selected='true']:not(.near) { color: var(--text-2); }
 .seg.is-dragging .seg-btn.near { color: var(--text); }
 
-/* 水滴里的放大镜：放大的标签副本，和底下的标签对齐，跟着水滴一起走 */
-.seg-drop:has(.seg-lens) { overflow: hidden; }
+/*
+ * 底栏水滴 = 一块透镜（参照 iOS / Telegram）：
+ * - 按下就变大一圈，浮在底栏上；松手缩回
+ * - 中间：底下的图标和文字被清晰地放大（放大倍数不随水滴变大而变化）
+ * - 边缘一圈：放大得更厉害，红 / 青两份错开 → 拉伸感和彩虹色散
+ * - 水滴本身更白、更通透，并把底下原来的标签糊掉，不出现重影
+ */
+.seg-draggable .seg-drop { --zoom: 1.04; --lift: 1; overflow: hidden; }
+/* 静止时几乎不放大（字不会被边缘切到）；按住时才变成放大镜 */
+.seg-draggable .seg-drop.lifted { --lift: 1.3; --zoom: 1.28; }
+.seg-draggable .seg-drop.lifted {
+  scale: var(--lift);
+  background: rgba(255, 255, 255, 0.16) !important;
+  box-shadow:
+    0 12px 30px -8px rgba(0, 0, 0, 0.35),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.6),
+    inset 0 1px 1px rgba(255, 255, 255, 0.9),
+    inset 0 -6px 12px -6px rgba(0, 0, 0, 0.18) !important;
+}
 .seg-lens {
   position: absolute;
   left: 0;
   pointer-events: none;
-  z-index: 0;
-  transition: transform 0.6s var(--spring-bouncy), transform-origin 0.6s var(--spring-bouncy);
+  transform: translateX(var(--lx, 0px));
+  transform-origin: var(--lo, 50%) 50%;
+  transition: transform 0.6s var(--spring-bouncy), transform-origin 0.6s var(--spring-bouncy), scale 0.45s var(--spring-bouncy);
 }
-.seg.is-dragging .seg-lens { transition: none; }
+.seg-lens.main { scale: calc(var(--zoom) / var(--lift)); }
+.seg.is-dragging .seg-lens { transition: scale 0.45s var(--spring-bouncy); }
 .seg-lens .lens-item {
   position: absolute;
   display: flex;
@@ -304,8 +323,27 @@ html { -webkit-text-size-adjust: 100%; }
   font-weight: 600;
   color: var(--accent);
 }
-/* 水滴本身把底下原来的标签再糊一点，让放大的那份更清楚 */
-.tabs .seg-drop.lg-fallback { backdrop-filter: blur(7px) saturate(200%) brightness(1.08); -webkit-backdrop-filter: blur(7px) saturate(200%) brightness(1.08); }
+.seg-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 7px;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  filter: blur(0.4px);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.seg-drop.lifted .seg-ring { opacity: 1; }
+.seg-lens.edge-r { scale: calc(var(--zoom) * 1.22 / var(--lift)); opacity: 0.75; }
+.seg-lens.edge-r .lens-item { color: #ff4f7b; }
+.seg-lens.edge-b { scale: calc(var(--zoom) * 1.34 / var(--lift)); opacity: 0.7; }
+.seg-lens.edge-b .lens-item { color: #2fd4ff; }
+/* 水滴把底下原来的标签糊掉、提亮：只看得到放大的那份 */
+.tabs .seg-drop { background: rgba(255, 255, 255, 0.12) !important; }
+.tabs .seg-drop.lg-fallback { backdrop-filter: blur(16px) saturate(200%) brightness(1.12); -webkit-backdrop-filter: blur(16px) saturate(200%) brightness(1.12); }
 @keyframes squish {
   0% { scale: 1 1; }
   35% { scale: 1.22 0.82; }
