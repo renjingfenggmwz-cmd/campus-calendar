@@ -26,7 +26,7 @@ import { prepare } from './setup';
 import { BG_PRESETS, dateTitle, isDarkBg, TAG_LABEL, tagColor } from './format';
 import { Glass, GlassProvider } from './glass/Glass';
 import { Segmented } from './glass/Segmented';
-import { useIsMobile, useSwipe, withTransition } from './hooks';
+import { slideSwap, useIsMobile, useSwipe, withTransition } from './hooks';
 import { CalendarIcon, ChecklistIcon, ChevronLeft, ChevronRight, GearIcon, RingIcon, Sparkles } from './icons';
 
 const app: Services = createServices({ canvasProxyBase: import.meta.env.VITE_CANVAS_PROXY || undefined });
@@ -107,6 +107,7 @@ export function App() {
    * 预加载：当前这天的前一天、后一天提前读好，换天时直接拿来用，不用等数据库。
    * 数据有变化（refresh）时整个清掉。
    */
+  const ringEl = useRef<HTMLDivElement | null>(null);
   const cache = useRef(new Map<LocalDate, Promise<Data>>());
   const load = useCallback((d: LocalDate) => {
     let p = cache.current.get(d);
@@ -118,9 +119,15 @@ export function App() {
   }, []);
   useEffect(() => {
     if (!date) return;
-    const keep = new Set([addDays(date, -1), date, addDays(date, 1)]);
+    // 前后一天先读；本周其余几天稍后空闲时再读（点周条上任何一天都不用等）
+    const near = [addDays(date, -1), addDays(date, 1)];
+    const monday = mondayOf(date);
+    const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+    const keep = new Set([date, ...near, ...week]);
     for (const k of cache.current.keys()) if (!keep.has(k)) cache.current.delete(k);
-    keep.forEach((d) => d !== date && load(d));
+    near.forEach((d) => load(d));
+    const t = setTimeout(() => week.forEach((d) => d !== date && load(d)), 400);
+    return () => clearTimeout(t);
   }, [date, load]);
 
   /**
@@ -136,16 +143,19 @@ export function App() {
         setSelected(undefined);
       };
       if (mobile) {
-        // 手机：直接换数据，当前页做一个轻平移（View Transition 要给整页截图，iPhone 上会掉帧）
+        if (from === 'swipe') return apply(); // 轻扫：滑出 / 滑入由手势自己做
+        // 日程页点日期：和轻扫一样翻页，只翻圆环，周条不动
+        const ring = view === 'day' ? ringEl.current : null;
+        if (ring) return slideSwap(ring, d > date ? 1 : -1, apply, 120);
+        // 其他页面：直接换数据，当前页做一个轻平移（View Transition 要给整页截图，iPhone 上会掉帧）
         apply();
-        if (from === 'swipe') return;
         // 先清掉再加上，连续快速换天时动画也能重新开始
         setSlide(undefined);
         const dir = d > date ? 'left' : 'right';
         requestAnimationFrame(() => setSlide(dir));
       } else withTransition(apply, d > date ? 'left' : 'right');
     },
-    [date, mobile, load],
+    [date, mobile, load, view],
   );
 
   /** 数据变了（勾选、写入草稿、同步）：清掉预加载，原地刷新，不做过渡 */
@@ -229,6 +239,13 @@ export function App() {
   }, [nowLocal, date, today]);
 
   const ringSwipe = useSwipe<HTMLDivElement>((dir) => (date ? goTo(addDays(date, dir), 'swipe') : undefined), { carry: true });
+  const setRingEl = useCallback(
+    (el: HTMLDivElement | null) => {
+      ringEl.current = el;
+      ringSwipe(el);
+    },
+    [ringSwipe],
+  );
 
   if (!data || !date || !nowLocal || !today || !appearance) {
     return <div className="backdrop" style={{ background: 'var(--fill)' }} />;
@@ -275,7 +292,7 @@ export function App() {
 
   const ringCard = (
     <Glass className="ring-card rise">
-      <div ref={ringSwipe} className="swipe-area">
+      <div ref={setRingEl} className="swipe-area">
         <DayRing key={date} agenda={agenda} nowMinute={nowMinute} isPast={date < today} selected={selected} onSelect={setSelected} />
       </div>
       <div className="legend">

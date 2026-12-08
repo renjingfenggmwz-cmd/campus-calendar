@@ -110,26 +110,10 @@ function attach(el: HTMLElement, onSwipe: (dir: -1 | 1) => unknown, carry = fals
         onSwipe(dir);
         return;
       }
-      // 顺着手势滑出（快速、减速收尾）
-      const out = -dir * el.offsetWidth * 0.5;
-      el.style.transition = 'transform 0.16s cubic-bezier(0.3, 0.6, 0.6, 1), opacity 0.16s ease';
-      el.style.transform = `translateX(${out}px)`;
-      el.style.opacity = '0';
       busy = true;
-      setTimeout(async () => {
-        await onSwipe(dir);
-        // 等新内容画上去，再从另一边滑进来（弹簧收尾）
-        requestAnimationFrame(() => {
-          el.style.transition = 'none';
-          el.style.transform = `translateX(${-out * 0.7}px)`;
-          el.style.opacity = '0';
-          void el.offsetWidth;
-          el.style.transition = 'transform 0.5s var(--spring), opacity 0.22s ease';
-          el.style.transform = '';
-          el.style.opacity = '';
-          busy = false;
-        });
-      }, 150);
+      slideSwap(el, dir, () => onSwipe(dir)).then(() => {
+        busy = false;
+      });
     } else reset();
   };
   el.addEventListener('pointerdown', down);
@@ -142,4 +126,38 @@ function attach(el: HTMLElement, onSwipe: (dir: -1 | 1) => unknown, carry = fals
     el.removeEventListener('pointerup', up);
     el.removeEventListener('pointercancel', reset);
   };
+}
+
+/**
+ * 翻页：el 先朝 dir 的反方向滑出（快、减速收尾），换上新内容后从另一边滑进来（弹簧收尾）。
+ * 轻扫换天和点日期都用它，手感一致。dir = 1 表示往后翻（内容向左走）。
+ */
+export function slideSwap(el: HTMLElement, dir: -1 | 1, swap: () => unknown, outMs = 150): Promise<void> {
+  if (el.dataset.sliding) {
+    // 上一次还没翻完：直接换，不叠动画
+    return Promise.resolve(swap()).then(() => undefined);
+  }
+  el.dataset.sliding = '1';
+  const out = -dir * el.offsetWidth * 0.5;
+  // 从当前位置（可能是手指拖到一半）接着滑出
+  el.style.transition = `transform ${outMs}ms cubic-bezier(0.3, 0.6, 0.6, 1), opacity ${outMs}ms ease`;
+  el.style.transform = `translateX(${out}px)`;
+  el.style.opacity = '0';
+  return new Promise((resolve) => {
+    setTimeout(async () => {
+      await swap();
+      // 等新内容画上去，再从另一边滑进来
+      requestAnimationFrame(() => {
+        el.style.transition = 'none';
+        el.style.transform = `translateX(${-out * 0.7}px)`;
+        el.style.opacity = '0';
+        void el.offsetWidth;
+        el.style.transition = 'transform 0.5s var(--spring), opacity 0.22s ease';
+        el.style.transform = '';
+        el.style.opacity = '';
+        delete el.dataset.sliding;
+        resolve();
+      });
+    }, outMs);
+  });
 }
