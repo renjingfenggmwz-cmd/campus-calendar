@@ -6,7 +6,7 @@
  * 切换日期：先把新数据读好，再用视图过渡一次性换上（不会先空后满）；手机上可左右轻扫。
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AppearanceSettings, DayAgenda, Draft, Id, LocalDate, MonthMatrix, Settings, Tag, Task, TeachingWeekPosition } from '../core/model/types';
+import type { AppearanceSettings, DayAgenda, Draft, Id, LocalDate, Occurrence, MonthMatrix, Settings, Tag, Task, TeachingWeekPosition } from '../core/model/types';
 import { addDays, dateOf, instantToLocal, localToMinutes, mondayOf } from '../core/time/tz';
 import { deliverFile } from '../platform/download';
 import { createServices, type Services } from '../services';
@@ -19,6 +19,7 @@ import { Backdrop, sceneEdgeColors } from './components/Backdrop';
 import { TaskList, Timeline } from './components/DayPanel';
 import { DayRing } from './components/DayRing';
 import { DraftSheet } from './components/DraftSheet';
+import { ItemEditor, type EditorTarget } from './components/ItemEditor';
 import { MonthGrid } from './components/MonthGrid';
 import { MonthTable } from './components/MonthTable';
 import { WeekStrip, type WeekDay } from './components/WeekStrip';
@@ -27,7 +28,7 @@ import { BG_PRESETS, dateTitle, isDarkBg, TAG_LABEL, tagColor } from './format';
 import { Glass, GlassProvider } from './glass/Glass';
 import { Segmented } from './glass/Segmented';
 import { slideSwap, useIsMobile, useSwipe, withTransition } from './hooks';
-import { CalendarIcon, ChecklistIcon, ChevronLeft, ChevronRight, GearIcon, RingIcon, Sparkles } from './icons';
+import { CalendarIcon, ChecklistIcon, ChevronLeft, ChevronRight, GearIcon, PlusIcon, RingIcon, Sparkles } from './icons';
 
 const app: Services = createServices({ canvasProxyBase: import.meta.env.VITE_CANVAS_PROXY || undefined });
 const ready = prepare(app);
@@ -83,6 +84,7 @@ export function App() {
   const [returnTo, setReturnTo] = useState<'ai'>();
   const closeSub = () => { setSheet(returnTo); setReturnTo(undefined); };
   const [toast, setToast] = useState<string>();
+  const [editor, setEditor] = useState<EditorTarget>();
 
   const say = useCallback((msg: string) => {
     setToast(msg);
@@ -272,6 +274,12 @@ export function App() {
     const how = await deliverFile(r.filename, r.content);
     if (how !== 'cancelled') say(`已导出 ${r.stats.events + r.stats.tasks + r.stats.subtasks} 项`);
   };
+  const newItem = () => date && setEditor({ mode: 'new', type: view === 'tasks' ? 'task' : 'event', date });
+  const editOccurrence = async (o: Occurrence) => {
+    const ev = await app.events.get(o.eventId);
+    if (ev) setEditor({ mode: 'event', event: ev, originDate: ev.recurrence ? o.originDate : undefined });
+  };
+  const editTask = (t: Task) => setEditor({ mode: 'task', task: t });
   const shift = (dir: -1 | 1) => goTo(view === 'month' ? shiftMonth(date, dir) : addDays(date, dir));
 
   const title =
@@ -285,8 +293,8 @@ export function App() {
 
   const taskLists = (
     <>
-      <TaskList title="一周内到期" tasks={soonTasks} now={nowLocal} onToggle={toggleTask} onToggleSub={toggleSub} />
-      {laterTasks.length > 0 && <TaskList title="之后 / 无截止" tasks={laterTasks} now={nowLocal} onToggle={toggleTask} onToggleSub={toggleSub} />}
+      <TaskList title="一周内到期" tasks={soonTasks} now={nowLocal} onToggle={toggleTask} onToggleSub={toggleSub} onEdit={editTask} />
+      {laterTasks.length > 0 && <TaskList title="之后 / 无截止" tasks={laterTasks} now={nowLocal} onToggle={toggleTask} onToggleSub={toggleSub} onEdit={editTask} />}
     </>
   );
 
@@ -338,7 +346,7 @@ export function App() {
           <div className="stack">
             {weekStrip}
             {ringCard}
-            <Timeline agenda={agenda} selected={selected} onSelect={setSelected} />
+            <Timeline agenda={agenda} selected={selected} onSelect={setSelected} onEdit={editOccurrence} />
           </div>
         ))}
         {pane('month', <MonthGrid matrix={matrix} today={today} selected={date} onPick={goTo} onShiftMonth={(dir) => goTo(shiftMonth(date, dir))} />)}
@@ -353,7 +361,7 @@ export function App() {
         <div className="day-grid">
           <div className="stack">{ringCard}</div>
           <div className="stack">
-            <Timeline agenda={agenda} selected={selected} onSelect={setSelected} />
+            <Timeline agenda={agenda} selected={selected} onSelect={setSelected} onEdit={editOccurrence} />
             {taskLists}
           </div>
         </div>
@@ -376,6 +384,7 @@ export function App() {
 
         {mobile ? (
           <div className="m-actions">
+            <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={newItem} aria-label="新建日程或待办"><PlusIcon /></Glass>
             <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={() => setSheet('settings')} aria-label="设置"><GearIcon /></Glass>
           </div>
         ) : (
@@ -389,6 +398,7 @@ export function App() {
             <Glass as="button" className="tbtn" radius="pill" variant="clear" interactive onClick={() => setSheet('ai')}>
               <Sparkles /> AI 秘书 {pendingCount > 0 && <span className="badge">{pendingCount}</span>}
             </Glass>
+            <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={newItem} title="新建" aria-label="新建日程或待办"><PlusIcon /></Glass>
             <Glass as="button" className="tbtn round" radius="pill" variant="clear" interactive onClick={() => setSheet('settings')} title="设置" aria-label="设置"><GearIcon /></Glass>
           </nav>
         )}
@@ -408,6 +418,22 @@ export function App() {
 
       {sheet === 'appearance' && (
         <AppearanceSheet value={appearance} onChange={updateAppearance} onClose={closeSub} />
+      )}
+      {editor && settings && today && (
+        <ItemEditor
+          key={editor.mode === 'new' ? 'new' : editor.mode === 'event' ? editor.event.id : editor.task.id}
+          app={app}
+          settings={settings}
+          target={editor}
+          today={today}
+          onClose={() => setEditor(undefined)}
+          onDone={(msg, d) => {
+            setEditor(undefined);
+            say(msg);
+            refresh();
+            if (d && view !== 'tasks' && d !== date) goTo(d);
+          }}
+        />
       )}
       {sheet === 'settings' && settings && (
         <SettingsSheet

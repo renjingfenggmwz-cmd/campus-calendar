@@ -1,9 +1,9 @@
 import { Glass } from '../glass/Glass';
-import type { DayAgenda, Id, LocalDateTime, Task } from '../../core/model/types';
+import type { DayAgenda, Id, LocalDateTime, Occurrence, Task } from '../../core/model/types';
 import { dueLabel, minuteLabel, tagColor, TAG_LABEL } from '../format';
 import { segKey } from './DayRing';
 
-export function Timeline({ agenda, selected, onSelect }: { agenda: DayAgenda; selected?: string; onSelect(k?: string): void }) {
+export function Timeline({ agenda, selected, onSelect, onEdit }: { agenda: DayAgenda; selected?: string; onSelect(k?: string): void; onEdit?(o: Occurrence): void }) {
   const segs = [...agenda.segments].sort((a, b) => a.startMinute - b.startMinute || a.lane - b.lane);
   return (
     <Glass className="card rise">
@@ -27,7 +27,7 @@ export function Timeline({ agenda, selected, onSelect }: { agenda: DayAgenda; se
       )}
 
       {agenda.allDay.map((o) => (
-        <div key={o.eventId} className="tl-item">
+        <div key={o.eventId} className="tl-item" onClick={() => onEdit?.(o)}>
           <div className="tl-time">全天</div>
           <div className="tl-bar" style={{ background: tagColor(o.tag) }} />
           <div>
@@ -48,7 +48,8 @@ export function Timeline({ agenda, selected, onSelect }: { agenda: DayAgenda; se
               className={`tl-item${routine ? ' routine' : ''}${selected === key ? ' active' : ''}`}
               onPointerEnter={(e) => e.pointerType === 'mouse' && onSelect(key)}
               onPointerLeave={(e) => e.pointerType === 'mouse' && onSelect(undefined)}
-              onClick={() => onSelect(selected === key ? undefined : key)}
+              // 点一下打开编辑（圆环上会同时高亮这一段）
+              onClick={() => (onEdit ? onEdit(o) : onSelect(selected === key ? undefined : key))}
             >
               <div className="tl-time">
                 {minuteLabel(s.startMinute)}
@@ -78,9 +79,10 @@ interface TaskListProps {
   title: string;
   onToggle(id: Id): void;
   onToggleSub(id: Id, sub: Id): void;
+  onEdit?(t: Task): void;
 }
 
-export function TaskList({ tasks, now, title, onToggle, onToggleSub }: TaskListProps) {
+export function TaskList({ tasks, now, title, onToggle, onToggleSub, onEdit }: TaskListProps) {
   return (
     <Glass className="card rise">
       <h2>
@@ -98,7 +100,7 @@ export function TaskList({ tasks, now, title, onToggle, onToggleSub }: TaskListP
               <button className={`check${done ? ' on' : ''}`} onClick={() => onToggle(t.id)} aria-label={done ? '标为未完成' : '标为完成'}>
                 {done && <Tick />}
               </button>
-              <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ flex: 1, minWidth: 0, cursor: onEdit ? 'pointer' : undefined }} onClick={() => onEdit?.(t)}>
                 <div className="task-title" style={done ? { color: 'var(--text-3)', textDecoration: 'line-through' } : undefined}>
                   {t.title}
                 </div>

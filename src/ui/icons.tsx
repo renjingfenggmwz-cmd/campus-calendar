@@ -117,3 +117,10 @@ export const TrashIcon = () => (
     <path d="M10 10.5v6M14 10.5v6" />
   </svg>
 );
+
+/** 新建：加号 */
+export const PlusIcon = () => (
+  <svg {...base} strokeWidth={2}>
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
