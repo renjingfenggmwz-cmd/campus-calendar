@@ -15,7 +15,7 @@ import { AiSettingsSheet } from './components/AiSettingsSheet';
 import { CanvasSheet, syncSummary } from './components/CanvasSheet';
 import { SettingsSheet, type SettingsPage } from './components/SettingsSheet';
 import { AiNotConfiguredError } from '../services/ai';
-import { Backdrop } from './components/Backdrop';
+import { Backdrop, sceneEdgeColors } from './components/Backdrop';
 import { TaskList, Timeline } from './components/DayPanel';
 import { DayRing } from './components/DayRing';
 import { DraftSheet } from './components/DraftSheet';
@@ -177,7 +177,11 @@ export function App() {
     root.style.setProperty('--glass-blur-n', String(appearance.glass.blur));
     root.style.setProperty('--glass-opacity', String(appearance.glass.opacity));
     for (const [t, c] of Object.entries({ ...DEFAULT_TAG_COLORS, ...appearance.tagColors })) root.style.setProperty(`--c-${t}`, c);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', scheme === 'dark' ? '#0b2545' : '#e8eef6');
+    // 网页底色 = 背景最下面的颜色：iOS 26 底部那条画不到固定内容的区域，露出来也和背景连成一片
+    const edges = sceneEdgeColors(effectiveBackground(appearance, scheme), appearance.depth ?? 0, appearance.pattern ?? 'flow');
+    root.style.backgroundColor = edges.bottom;
+    // 注意只设 html：body 是普通块，它的底色会盖在 z-index:-1 的背景层上面
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', edges.top);
   }, [appearance, scheme]);
 
   const updateAppearance = async (a: AppearanceSettings) => {

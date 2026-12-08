@@ -161,6 +161,40 @@ function useWebglRefraction(img: RefObject<HTMLImageElement | null>, canvas: Ref
   return ref;
 }
 
+/* ---------- 背景上下边缘的颜色 ---------- */
+
+/**
+ * 背景最上面和最下面大致是什么颜色。
+ * 用途：iOS 26 的 Safari 不会把固定定位的内容画到浏览器控件下面，主屏幕版有时视口也偏短，
+ * 那一条露出来的是网页的底色——默认是黑的。把网页底色设成背景最下面的颜色，那一条就看不出来了。
+ */
+export function sceneEdgeColors(bg: Bg, depth: number, pattern: 'flow' | 'none'): { top: string; bottom: string } {
+  let top: string;
+  let bottom: string;
+  switch (bg.kind) {
+    case 'solid':
+      top = bottom = bg.color;
+      break;
+    case 'gradient':
+      top = bg.stops[0];
+      bottom = bg.stops[bg.stops.length - 1];
+      break;
+    case 'mesh':
+      if (bg.seed >= 10) {
+        const [a, , glow, base] = bg.colors;
+        top = mix(base, glow, 0.4);
+        bottom = pattern === 'flow' ? mix(base, a, 0.93) : mix(base, a, 0.3);
+      } else {
+        top = bottom = bg.colors[3] ?? bg.colors[0];
+      }
+      break;
+    default:
+      top = bottom = '#888888';
+  }
+  const shade = (c: string) => (depth === 0 ? c : mix(c, depth > 0 ? '#000000' : '#ffffff', Math.abs(depth)));
+  return { top: shade(top), bottom: shade(bottom) };
+}
+
 /* ---------- 背景本身（一张 SVG） ---------- */
 
 const esc = (c: string) => c.replace(/"/g, '');

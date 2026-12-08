@@ -65,7 +65,12 @@ html { -webkit-text-size-adjust: 100%; }
  * ============================================================ */
 .backdrop {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  /* 铺满整块屏幕（含主屏幕版视口偏短时空出来的那一条） */
+  height: calc(100vh + var(--vh-gap, 0px));
+  height: calc(100lvh + var(--vh-gap, 0px));
   z-index: -1;
   overflow: hidden;
   transition: background 0.8s ease;
@@ -768,7 +773,8 @@ html[data-vt='fade']::view-transition-new(main) { animation-name: vt-fade-in; }
 @media (max-width: 720px) {
   .shell.m {
     display: block;
-    padding: calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 112px);
+    padding: calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 96px);
+    min-height: 100lvh;
   }
   .m .title-block { padding: 6px 4px 14px; }
   .m .title-block h1 { font-size: 34px; letter-spacing: -0.03em; }
@@ -794,7 +800,8 @@ html[data-vt='fade']::view-transition-new(main) { animation-name: vt-fade-in; }
     position: fixed;
     left: 14px;
     right: 14px;
-    bottom: calc(env(safe-area-inset-bottom) + 12px);
+    /* 贴近屏幕底部，只给小白条留出位置（iOS 26 原生悬浮底栏的距离） */
+    bottom: calc(max(10px, env(safe-area-inset-bottom) - 12px) - var(--vh-gap, 0px));
     z-index: 8;
   }
   .tabs { flex: 1; height: 64px; padding: 5px; }
@@ -857,7 +864,7 @@ html[data-vt='fade']::view-transition-new(main) { animation-name: vt-fade-in; }
   .sheet-handle { display: flex; }
   .sheet .close { top: 12px; right: 14px; }
   .input { font-size: 16px; } /* 小于 16px 时 iOS 会在聚焦时自动放大页面 */
-  .toast { bottom: calc(env(safe-area-inset-bottom) + 92px); }
+  .toast { bottom: calc(max(10px, env(safe-area-inset-bottom) - 12px) - var(--vh-gap, 0px) + 80px); }
   .swatches { grid-template-columns: repeat(4, 1fr); gap: 8px; }
 }
 @keyframes sheet-up { from { transform: translateY(105%); } }
