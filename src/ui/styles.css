@@ -869,13 +869,17 @@ html[data-vt='fade']::view-transition-new(main) { animation-name: vt-fade-in; }
     padding: 10px 18px 24px;
     animation: sheet-up 0.6s var(--spring) both;
     overscroll-behavior: contain;
-    transition: bottom 0.28s ease, top 0.28s ease, max-height 0.28s ease;
   }
-  /* 键盘打开：面板贴着键盘上沿，向上占满剩下的空间，内容在面板里滚动 */
+  /*
+   * 键盘打开：面板按键盘升起前的位置和高度定住，不跟着页面变矮、不被顶上去；
+   * 键盘直接盖在面板下半截上。底部垫出键盘那么高的空白，最下面的输入框也能滚到键盘上方。
+   */
   .kb-open .lg.sheet {
-    top: calc(var(--vv-top) + env(safe-area-inset-top) + 8px);
-    bottom: calc(var(--kb) + 8px);
+    top: calc(var(--freeze-top) + var(--vv-top));
+    bottom: auto;
+    height: var(--freeze-h);
     max-height: none;
+    padding-bottom: calc(var(--kbh) + 24px);
   }
   /* 键盘打开时，底栏、AI 按钮和右上角按钮让开，不和面板挤在一起 */
   .tabbar, .m-actions { transition: opacity 0.2s ease, translate 0.3s var(--spring); }
